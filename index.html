@@ -43,12 +43,59 @@
           Your browser does not support HTML5 Canvas.
         </canvas>
 
-        <div id="overlay-menu" class="overlay" role="dialog" aria-modal="false" aria-labelledby="menu-title">
-          <div class="overlay-card">
-            <p class="overlay-kicker">G0330</p>
-            <h2 id="menu-title" class="overlay-title">Light Switch</h2>
-            <p class="overlay-subtitle">Toggle the light to explore the world. Press Space or click Start to begin.</p>
-            <button id="btn-start" type="button" class="btn btn-primary">Start Game</button>
+        <div id="overlay-menu" class="overlay menu-overlay" role="dialog" aria-modal="false" aria-labelledby="menu-title">
+          <div class="menu-card">
+            <div class="menu-badge">G0330 &bull; STEALTH</div>
+            <h2 id="menu-title" class="menu-title">LIGHT <span>SWITCH</span></h2>
+            <p class="menu-tagline">Control the shadows. Navigate the dark.</p>
+            <div class="menu-buttons">
+              <button id="btn-start" type="button" class="btn btn-primary btn-lg">Play Game</button>
+              <button id="btn-level-select" type="button" class="btn btn-menu-secondary">Level Select</button>
+              <button id="btn-how-to-play" type="button" class="btn btn-menu-secondary">How to Play</button>
+            </div>
+            <p class="menu-selected-hint">Selected: <strong id="menu-selected-level">Level 1 — The Apartment</strong></p>
+          </div>
+        </div>
+
+        <div id="overlay-levels" class="overlay menu-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="levels-title">
+          <div class="menu-card menu-card-wide">
+            <h2 id="levels-title" class="overlay-title">Level Select</h2>
+            <p class="overlay-subtitle">Choose a scenario, then press Play Game from the menu.</p>
+            <div class="level-grid">
+              <button type="button" class="level-tile is-selected" data-level="1">
+                <span class="level-num">01</span>
+                <span class="level-name">The Apartment</span>
+                <span class="level-meta">5 Lights &bull; Balanced</span>
+              </button>
+              <button type="button" class="level-tile" data-level="2">
+                <span class="level-num">02</span>
+                <span class="level-name">Night Study</span>
+                <span class="level-meta">Dim Start &bull; Tricky</span>
+              </button>
+              <button type="button" class="level-tile" data-level="3">
+                <span class="level-num">03</span>
+                <span class="level-name">Blackout Vault</span>
+                <span class="level-meta">Total Dark &bull; Stealth</span>
+              </button>
+            </div>
+            <div class="overlay-actions">
+              <button id="btn-levels-back" type="button" class="btn btn-secondary">Back to Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-howto" class="overlay menu-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="howto-title">
+          <div class="menu-card menu-card-wide">
+            <h2 id="howto-title" class="overlay-title">How to Play</h2>
+            <ul class="howto-list">
+              <li><strong>Move:</strong> Use <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to explore each room.</li>
+              <li><strong>Toggle Lights:</strong> Walk near a glowing wall switch and press <kbd>Space</kbd> / <kbd>E</kbd>, or click any switch directly.</li>
+              <li><strong>Stealth:</strong> Use darkness and light sources to plan your path toward the glowing Vault artifact.</li>
+              <li><strong>Controls:</strong> <kbd>P</kbd> / <kbd>Esc</kbd> to Pause, <kbd>R</kbd> to Reset.</li>
+            </ul>
+            <div class="overlay-actions">
+              <button id="btn-howto-back" type="button" class="btn btn-primary">Back to Menu</button>
+            </div>
           </div>
         </div>
 

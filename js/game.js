@@ -40,15 +40,40 @@
         level: document.getElementById('hud-level'),
         finalScore: document.getElementById('final-score'),
         btnStart: document.getElementById('btn-start'),
+        btnLevelSelect: document.getElementById('btn-level-select'),
+        btnHowToPlay: document.getElementById('btn-how-to-play'),
+        btnLevelsBack: document.getElementById('btn-levels-back'),
+        btnHowtoBack: document.getElementById('btn-howto-back'),
         btnPause: document.getElementById('btn-pause'),
         btnResume: document.getElementById('btn-resume'),
         btnReset: document.getElementById('btn-reset'),
         btnMenu: document.getElementById('btn-menu'),
         btnRestart: document.getElementById('btn-restart'),
         overlayMenu: document.getElementById('overlay-menu'),
+        overlayLevels: document.getElementById('overlay-levels'),
+        overlayHowto: document.getElementById('overlay-howto'),
         overlayPaused: document.getElementById('overlay-paused'),
         overlayGameover: document.getElementById('overlay-gameover'),
+        menuSelectedLevel: document.getElementById('menu-selected-level'),
+        levelTiles: Array.from(document.querySelectorAll('.level-tile')),
       };
+
+      this.menuScreen = 'main'; // 'main' | 'levels' | 'howto'
+      this.selectedLevel = 1;
+      this.levelNames = {
+        1: 'Level 1 — The Apartment',
+        2: 'Level 2 — Night Study',
+        3: 'Level 3 — Blackout Vault',
+      };
+
+      // Ambient floating dust motes for animated menu background
+      this.motes = Array.from({ length: 24 }, (_, i) => ({
+        x: (i * 97) % LEVEL.WORLD.width,
+        y: (i * 61) % LEVEL.WORLD.height,
+        r: 1.2 + (i % 3) * 0.8,
+        vx: (i % 2 === 0 ? 1 : -1) * (8 + (i % 5) * 3),
+        vy: -6 - (i % 4) * 3,
+      }));
 
       this._loop = this._loop.bind(this);
       this._handleKeyDown = this._handleKeyDown.bind(this);
@@ -68,12 +93,64 @@
     }
 
     _bindUI() {
-      this.ui.btnStart.addEventListener('click', () => this.stateManager.startGame());
+      this.ui.btnStart.addEventListener('click', () => this._startSelectedLevel());
+      this.ui.btnLevelSelect.addEventListener('click', () => {
+        this.menuScreen = 'levels';
+        this._syncUI(this.stateManager.state);
+      });
+      this.ui.btnHowToPlay.addEventListener('click', () => {
+        this.menuScreen = 'howto';
+        this._syncUI(this.stateManager.state);
+      });
+      this.ui.btnLevelsBack.addEventListener('click', () => {
+        this.menuScreen = 'main';
+        this._syncUI(this.stateManager.state);
+      });
+      this.ui.btnHowtoBack.addEventListener('click', () => {
+        this.menuScreen = 'main';
+        this._syncUI(this.stateManager.state);
+      });
+      for (const tile of this.ui.levelTiles) {
+        tile.addEventListener('click', () => {
+          this.selectedLevel = Number(tile.dataset.level) || 1;
+          for (const t of this.ui.levelTiles) {
+            t.classList.toggle('is-selected', t === tile);
+          }
+          if (this.ui.menuSelectedLevel) {
+            this.ui.menuSelectedLevel.textContent = this.levelNames[this.selectedLevel] || `Level ${this.selectedLevel}`;
+          }
+        });
+      }
       this.ui.btnPause.addEventListener('click', () => this.stateManager.togglePause());
       this.ui.btnResume.addEventListener('click', () => this.stateManager.togglePause());
-      this.ui.btnReset.addEventListener('click', () => this.stateManager.reset());
-      this.ui.btnMenu.addEventListener('click', () => this.stateManager.returnToMenu());
-      this.ui.btnRestart.addEventListener('click', () => this.stateManager.startGame());
+      this.ui.btnReset.addEventListener('click', () => this._startSelectedLevel());
+      this.ui.btnMenu.addEventListener('click', () => {
+        this.menuScreen = 'main';
+        this.stateManager.returnToMenu();
+      });
+      this.ui.btnRestart.addEventListener('click', () => this._startSelectedLevel());
+    }
+
+    _startSelectedLevel() {
+      this.menuScreen = 'main';
+      this.stateManager.startGame();
+      const state = this.stateManager.state;
+      state.level = this.selectedLevel;
+      // Adjust initial lighting per selected level
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls) continue;
+        if (this.selectedLevel === 2) {
+          ls.isOn = light.id === 'study-desk';
+        } else if (this.selectedLevel === 3) {
+          ls.isOn = false;
+        } else {
+          ls.isOn = Boolean(light.isOn);
+        }
+        ls.blend = ls.isOn ? 1 : 0;
+      }
+      state.isLightOn = this.stateManager.getLightsOnCount() > 0;
+      this._syncUI(state);
     }
 
     _bindInput() {
@@ -93,15 +170,14 @@
 
       if (event.code === 'Space' || event.code === 'KeyE') {
         event.preventDefault();
-        if (this.stateManager.state.phase === PHASES.MENU) {
-          this.stateManager.startGame();
-        } else if (this.stateManager.state.phase === PHASES.PLAYING) {
+        // Gameplay only starts when Play Game is clicked
+        if (this.stateManager.state.phase === PHASES.PLAYING) {
           this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
         }
       } else if (event.code === 'KeyP' || event.code === 'Escape') {
         this.stateManager.togglePause();
-      } else if (event.code === 'KeyR') {
-        this.stateManager.reset();
+      } else if (event.code === 'KeyR' && this.stateManager.state.phase !== PHASES.MENU) {
+        this._startSelectedLevel();
       }
     }
 
@@ -163,7 +239,10 @@
       this.ui.btnPause.disabled = !canPause;
       this.ui.btnPause.textContent = state.phase === PHASES.PAUSED ? 'Resume' : 'Pause';
 
-      this.ui.overlayMenu.classList.toggle('hidden', state.phase !== PHASES.MENU);
+      const inMenu = state.phase === PHASES.MENU;
+      this.ui.overlayMenu.classList.toggle('hidden', !(inMenu && this.menuScreen === 'main'));
+      this.ui.overlayLevels.classList.toggle('hidden', !(inMenu && this.menuScreen === 'levels'));
+      this.ui.overlayHowto.classList.toggle('hidden', !(inMenu && this.menuScreen === 'howto'));
       this.ui.overlayPaused.classList.toggle('hidden', state.phase !== PHASES.PAUSED);
       this.ui.overlayGameover.classList.toggle('hidden', state.phase !== PHASES.GAMEOVER);
     }
@@ -188,12 +267,28 @@
     _update(dt) {
       const state = this.stateManager.state;
 
-      // Smooth light blend transitions
-      for (const light of LEVEL.LIGHTS) {
+      // Animated dust motes
+      for (const m of this.motes) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        if (m.x < 0) m.x = LEVEL.WORLD.width;
+        if (m.x > LEVEL.WORLD.width) m.x = 0;
+        if (m.y < 0) m.y = LEVEL.WORLD.height;
+      }
+
+      // Smooth light blend transitions (with subtle pulse on the menu)
+      const t = performance.now() * 0.0018;
+      for (let i = 0; i < LEVEL.LIGHTS.length; i++) {
+        const light = LEVEL.LIGHTS[i];
         const ls = state.lightStates[light.id];
         if (!ls) continue;
-        const target = ls.isOn ? 1 : 0;
-        ls.blend += (target - ls.blend) * Math.min(1, 9 * dt);
+        if (state.phase === PHASES.MENU) {
+          const wave = 0.5 + 0.5 * Math.sin(t + i * 1.4);
+          ls.blend = light.isOn ? 0.55 + 0.45 * wave : 0.15 + 0.25 * wave;
+        } else {
+          const target = ls.isOn ? 1 : 0;
+          ls.blend += (target - ls.blend) * Math.min(1, 9 * dt);
+        }
       }
 
       if (state.phase !== PHASES.PLAYING) {
@@ -592,6 +687,16 @@
 
       // Interactive switches, bulbs, and vault artifact drawn above darkness
       this._drawInteractiveObjects(ctx);
+
+      // Subtle animated dust motes drifting across the scene
+      ctx.save();
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+      for (const m of this.motes) {
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
