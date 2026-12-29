@@ -73,6 +73,8 @@
         speed: 175,
         walkPhase: 0,
         isMoving: false,
+        isHidden: false,
+        visibility: 1,
       },
       doorStates: createDoorStates(),
       nearbySwitchId: null,

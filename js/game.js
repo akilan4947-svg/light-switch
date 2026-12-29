@@ -38,6 +38,7 @@
       this.ui = {
         phase: document.getElementById('hud-phase'),
         light: document.getElementById('hud-light'),
+        stealth: document.getElementById('hud-stealth'),
         score: document.getElementById('hud-score'),
         level: document.getElementById('hud-level'),
         finalScore: document.getElementById('final-score'),
@@ -348,6 +349,10 @@
       this.ui.phase.textContent = phaseLabel;
       const onCount = this.stateManager.getLightsOnCount();
       this.ui.light.textContent = `${onCount}/${LEVEL.LIGHTS.length}`;
+      if (this.ui.stealth) {
+        this.ui.stealth.textContent = state.player.isHidden ? 'HIDDEN' : 'Visible';
+        this.ui.stealth.style.color = state.player.isHidden ? '#5eead4' : '#fde047';
+      }
       this.ui.score.textContent = String(state.score);
       this.ui.level.textContent = String(state.level);
       this.ui.finalScore.textContent = String(state.score);
@@ -530,6 +535,41 @@
         }
       }
       state.nearbyDoorId = closestDoorId;
+
+      // Compute player stealth visibility (hidden vs visible)
+      let inBrightLight = false;
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls || !ls.isOn) continue;
+        const dist = Math.hypot(p.x - light.x, p.y - light.y);
+        if (dist < light.radius * 0.85) {
+          inBrightLight = true;
+          break;
+        }
+      }
+      let inDarkZone = false;
+      if (LEVEL.DARK_ZONES) {
+        for (const dz of LEVEL.DARK_ZONES) {
+          const ls = state.lightStates[dz.lightId];
+          const isDark = !ls || !ls.isOn;
+          if (
+            isDark &&
+            p.x >= dz.x &&
+            p.x <= dz.x + dz.w &&
+            p.y >= dz.y &&
+            p.y <= dz.y + dz.h
+          ) {
+            inDarkZone = true;
+            break;
+          }
+        }
+      }
+      const nextHidden = !inBrightLight || inDarkZone;
+      if (nextHidden !== p.isHidden) {
+        p.isHidden = nextHidden;
+        p.visibility = nextHidden ? 0.25 : 1;
+        this._syncUI(state);
+      }
 
       // Check Vault artifact objective to trigger LEVEL_COMPLETE / VICTORY
       const art = LEVEL.ARTIFACT;
@@ -926,6 +966,7 @@
       const bob = p.isMoving ? Math.abs(Math.cos(p.walkPhase)) * 1.4 : 0;
 
       ctx.save();
+      ctx.globalAlpha = p.isHidden ? 0.55 : 1;
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
 
@@ -972,11 +1013,20 @@
       ctx.stroke();
 
       // Visor / facing indicator
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = p.isHidden ? '#5eead4' : '#f8fafc';
       ctx.beginPath();
       ctx.roundRect(5 + bob, -3.5, 3.5, 7, 2);
       ctx.fill();
       ctx.restore();
+
+      if (p.isHidden && this.stateManager.state.phase === PHASES.PLAYING) {
+        ctx.save();
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5eead4';
+        ctx.fillText('HIDDEN', p.x, p.y - p.radius - 8);
+        ctx.restore();
+      }
     }
 
     _render() {
@@ -1015,6 +1065,23 @@
       for (const win of LEVEL.WINDOWS) {
         ctx.fillStyle = '#7dd3fc';
         ctx.fillRect(win.x, win.y, win.w, win.h);
+      }
+
+      // Draw temporary hiding zones around any light that is currently OFF
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls || ls.isOn) continue;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
+        ctx.fillStyle = 'rgba(13, 148, 136, 0.08)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, light.radius * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       // Player
