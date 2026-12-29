@@ -3,6 +3,15 @@
 
   const { PHASES, GameStateManager } = global.LightSwitchState;
   const { ResponsiveCanvas } = global.LightSwitchCanvas;
+  const LEVEL = global.LightSwitchLevel;
+
+  function circleIntersectsRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy < r * r;
+  }
 
   class LightSwitchGame {
     constructor() {
@@ -12,11 +21,17 @@
       }
 
       this.viewport = new ResponsiveCanvas(this.canvasEl, {
-        logicalWidth: 800,
-        logicalHeight: 600,
+        logicalWidth: LEVEL.WORLD.width,
+        logicalHeight: LEVEL.WORLD.height,
       });
       this.stateManager = new GameStateManager();
       this.rafId = null;
+
+      // Offscreen darkness/lightmap canvas for crisp stealth lighting
+      this.lightCanvas = document.createElement('canvas');
+      this.lightCanvas.width = LEVEL.WORLD.width;
+      this.lightCanvas.height = LEVEL.WORLD.height;
+      this.lightCtx = this.lightCanvas.getContext('2d');
 
       this.ui = {
         phase: document.getElementById('hud-phase'),
@@ -37,6 +52,7 @@
 
       this._loop = this._loop.bind(this);
       this._handleKeyDown = this._handleKeyDown.bind(this);
+      this._handleKeyUp = this._handleKeyUp.bind(this);
       this._handlePointerDown = this._handlePointerDown.bind(this);
       this._handlePointerMove = this._handlePointerMove.bind(this);
       this._handlePointerLeave = this._handlePointerLeave.bind(this);
@@ -62,18 +78,25 @@
 
     _bindInput() {
       window.addEventListener('keydown', this._handleKeyDown);
+      window.addEventListener('keyup', this._handleKeyUp);
       this.canvasEl.addEventListener('pointerdown', this._handlePointerDown);
       this.canvasEl.addEventListener('pointermove', this._handlePointerMove);
       this.canvasEl.addEventListener('pointerleave', this._handlePointerLeave);
     }
 
     _handleKeyDown(event) {
-      if (event.code === 'Space') {
+      const keys = this.stateManager.state.keys;
+      if (event.code === 'KeyW' || event.code === 'ArrowUp') keys.up = true;
+      if (event.code === 'KeyS' || event.code === 'ArrowDown') keys.down = true;
+      if (event.code === 'KeyA' || event.code === 'ArrowLeft') keys.left = true;
+      if (event.code === 'KeyD' || event.code === 'ArrowRight') keys.right = true;
+
+      if (event.code === 'Space' || event.code === 'KeyE') {
         event.preventDefault();
         if (this.stateManager.state.phase === PHASES.MENU) {
           this.stateManager.startGame();
         } else if (this.stateManager.state.phase === PHASES.PLAYING) {
-          this.stateManager.toggleLight();
+          this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
         }
       } else if (event.code === 'KeyP' || event.code === 'Escape') {
         this.stateManager.togglePause();
@@ -82,11 +105,39 @@
       }
     }
 
+    _handleKeyUp(event) {
+      const keys = this.stateManager.state.keys;
+      if (event.code === 'KeyW' || event.code === 'ArrowUp') keys.up = false;
+      if (event.code === 'KeyS' || event.code === 'ArrowDown') keys.down = false;
+      if (event.code === 'KeyA' || event.code === 'ArrowLeft') keys.left = false;
+      if (event.code === 'KeyD' || event.code === 'ArrowRight') keys.right = false;
+    }
+
     _handlePointerDown(event) {
       const coords = this.viewport.toLogicalCoords(event.clientX, event.clientY);
       this.stateManager.setPointer(coords.x, coords.y, true);
-      if (this.stateManager.state.phase === PHASES.PLAYING) {
-        this.stateManager.toggleLight();
+      if (this.stateManager.state.phase !== PHASES.PLAYING) {
+        return;
+      }
+
+      // Check if user clicked on a specific wall switch
+      for (const sw of LEVEL.SWITCHES) {
+        const dx = coords.x - sw.x;
+        const dy = coords.y - sw.y;
+        if (dx * dx + dy * dy <= 28 * 28) {
+          this.stateManager.toggleLight(sw.lightId);
+          return;
+        }
+      }
+
+      // Or directly on a light fixture
+      for (const light of LEVEL.LIGHTS) {
+        const dx = coords.x - light.x;
+        const dy = coords.y - light.y;
+        if (dx * dx + dy * dy <= 34 * 34) {
+          this.stateManager.toggleLight(light.id);
+          return;
+        }
       }
     }
 
@@ -102,7 +153,8 @@
     _syncUI(state) {
       const phaseLabel = state.phase.charAt(0).toUpperCase() + state.phase.slice(1);
       this.ui.phase.textContent = phaseLabel;
-      this.ui.light.textContent = state.isLightOn ? 'ON' : 'OFF';
+      const onCount = this.stateManager.getLightsOnCount();
+      this.ui.light.textContent = `${onCount}/${LEVEL.LIGHTS.length}`;
       this.ui.score.textContent = String(state.score);
       this.ui.level.textContent = String(state.level);
       this.ui.finalScore.textContent = String(state.score);
@@ -123,86 +175,423 @@
       this.rafId = window.requestAnimationFrame(this._loop);
     }
 
+    _collidesWorld(x, y, r) {
+      for (const wall of LEVEL.WALLS) {
+        if (circleIntersectsRect(x, y, r, wall)) return true;
+      }
+      for (const item of LEVEL.FURNITURE) {
+        if (item.solid && circleIntersectsRect(x, y, r, item)) return true;
+      }
+      return false;
+    }
+
     _update(dt) {
       const state = this.stateManager.state;
-      const targetBlend = state.isLightOn ? 1 : 0;
-      const speed = 10;
-      state.lightBlend += (targetBlend - state.lightBlend) * Math.min(1, speed * dt);
+
+      // Smooth light blend transitions
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls) continue;
+        const target = ls.isOn ? 1 : 0;
+        ls.blend += (target - ls.blend) * Math.min(1, 9 * dt);
+      }
+
+      if (state.phase !== PHASES.PLAYING) {
+        return;
+      }
+
+      // Player movement
+      const p = state.player;
+      let mx = 0;
+      let my = 0;
+      if (state.keys.up) my -= 1;
+      if (state.keys.down) my += 1;
+      if (state.keys.left) mx -= 1;
+      if (state.keys.right) mx += 1;
+
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        mx /= len;
+        my /= len;
+        const nextX = p.x + mx * p.speed * dt;
+        const nextY = p.y + my * p.speed * dt;
+
+        if (!this._collidesWorld(nextX, p.y, p.radius)) p.x = nextX;
+        if (!this._collidesWorld(p.x, nextY, p.radius)) p.y = nextY;
+        p.angle = Math.atan2(my, mx);
+      } else if (state.input.isPointerInside) {
+        p.angle = Math.atan2(state.input.pointerY - p.y, state.input.pointerX - p.x);
+      }
+
+      // Track closest switch within interaction radius
+      let closestId = null;
+      let closestDist = 48;
+      for (const sw of LEVEL.SWITCHES) {
+        const d = Math.hypot(p.x - sw.x, p.y - sw.y);
+        if (d < closestDist) {
+          closestDist = d;
+          closestId = sw.lightId;
+        }
+      }
+      state.nearbySwitchId = closestId;
+    }
+
+    _drawFloor(ctx, room) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(room.x, room.y, room.w, room.h);
+      ctx.clip();
+
+      if (room.floor === 'wood') {
+        ctx.fillStyle = '#2d241c';
+        ctx.fillRect(room.x, room.y, room.w, room.h);
+        ctx.strokeStyle = 'rgba(255, 220, 180, 0.06)';
+        ctx.lineWidth = 1;
+        for (let y = room.y; y < room.y + room.h; y += 22) {
+          ctx.beginPath();
+          ctx.moveTo(room.x, y);
+          ctx.lineTo(room.x + room.w, y);
+          ctx.stroke();
+        }
+      } else if (room.floor === 'carpet') {
+        ctx.fillStyle = '#202634';
+        ctx.fillRect(room.x, room.y, room.w, room.h);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+        for (let x = room.x; x < room.x + room.w; x += 24) {
+          for (let y = room.y; y < room.y + room.h; y += 24) {
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+      } else if (room.floor === 'tile') {
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(room.x, room.y, room.w, room.h);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+        ctx.lineWidth = 1;
+        for (let x = room.x; x < room.x + room.w; x += 40) {
+          ctx.beginPath();
+          ctx.moveTo(x, room.y);
+          ctx.lineTo(x, room.y + room.h);
+          ctx.stroke();
+        }
+        for (let y = room.y; y < room.y + room.h; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(room.x, y);
+          ctx.lineTo(room.x + room.w, y);
+          ctx.stroke();
+        }
+      } else if (room.floor === 'checker') {
+        const size = 24;
+        for (let x = room.x; x < room.x + room.w; x += size) {
+          for (let y = room.y; y < room.y + room.h; y += size) {
+            const alt = (((x - room.x) / size) + ((y - room.y) / size)) % 2 === 0;
+            ctx.fillStyle = alt ? '#283241' : '#1e2530';
+            ctx.fillRect(x, y, size, size);
+          }
+        }
+      } else {
+        ctx.fillStyle = '#1a202c';
+        ctx.fillRect(room.x, room.y, room.w, room.h);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        for (let x = room.x; x < room.x + room.w; x += 48) {
+          ctx.beginPath();
+          ctx.moveTo(x, room.y);
+          ctx.lineTo(x, room.y + room.h);
+          ctx.stroke();
+        }
+      }
+
+      // Subtle room label
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.3)';
+      ctx.textAlign = 'left';
+      ctx.fillText(room.name.toUpperCase(), room.x + 12, room.y + 18);
+
+      ctx.restore();
+    }
+
+    _drawFurniture(ctx, item) {
+      ctx.save();
+
+      // Grounded drop shadow for top-down depth
+      if (item.solid) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.roundRect(item.x + 4, item.y + 5, item.w, item.h, 6);
+        ctx.fill();
+      }
+
+      if (item.type === 'plant') {
+        const cx = item.x + item.w / 2;
+        const cy = item.y + item.h / 2;
+        ctx.fillStyle = '#6b4c35';
+        ctx.beginPath();
+        ctx.arc(cx, cy, item.w * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1f6f50';
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 9, 5, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (item.type === 'rug') {
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.roundRect(item.x, item.y, item.w, item.h, 8);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(item.x + 8, item.y + 8, item.w - 16, item.h - 16);
+      } else if (item.type === 'sofa') {
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.roundRect(item.x, item.y, item.w, item.h, 8);
+        ctx.fill();
+        ctx.fillStyle = '#2c394d';
+        ctx.fillRect(item.x + 6, item.y + 6, item.w - 12, 14);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(item.x + 1, item.y + 1, item.w - 2, item.h - 2);
+      } else if (item.type === 'bookshelf') {
+        ctx.fillStyle = item.color;
+        ctx.fillRect(item.x, item.y, item.w, item.h);
+        const bookColors = ['#b91c1c', '#1d4ed8', '#15803d', '#b45309', '#6d28d9'];
+        for (let y = item.y + 10, i = 0; y < item.y + item.h - 14; y += 16, i++) {
+          ctx.fillStyle = bookColors[i % bookColors.length];
+          ctx.fillRect(item.x + 6, y, item.w - 12, 10);
+        }
+      } else {
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.roundRect(item.x, item.y, item.w, item.h, 5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawLighting(ctx) {
+      const lctx = this.lightCtx;
+      const w = LEVEL.WORLD.width;
+      const h = LEVEL.WORLD.height;
+      const state = this.stateManager.state;
+
+      lctx.save();
+      lctx.globalCompositeOperation = 'source-over';
+      // Ambient stealth darkness (kept translucent so floor plan stays readable)
+      lctx.fillStyle = 'rgba(6, 10, 22, 0.68)';
+      lctx.fillRect(0, 0, w, h);
+
+      // Cut out lights
+      lctx.globalCompositeOperation = 'destination-out';
+
+      // Cool moonlight from windows
+      for (const win of LEVEL.WINDOWS) {
+        const mx = win.x + win.w / 2;
+        const my = win.y + 16;
+        const grad = lctx.createRadialGradient(mx, my, 8, mx, my + 48, 120);
+        grad.addColorStop(0, 'rgba(0, 0, 0, 0.45)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        lctx.fillStyle = grad;
+        lctx.beginPath();
+        lctx.arc(mx, my + 40, 120, 0, Math.PI * 2);
+        lctx.fill();
+      }
+
+      // Soft player vision halo
+      const p = state.player;
+      const pGrad = lctx.createRadialGradient(p.x, p.y, 14, p.x, p.y, 110);
+      pGrad.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+      pGrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
+      pGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lctx.fillStyle = pGrad;
+      lctx.beginPath();
+      lctx.arc(p.x, p.y, 110, 0, Math.PI * 2);
+      lctx.fill();
+
+      // Switchable room lights
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls || ls.blend <= 0.01) continue;
+        const r = light.radius * (0.85 + 0.15 * ls.blend);
+        const grad = lctx.createRadialGradient(light.x, light.y, 10, light.x, light.y, r);
+        grad.addColorStop(0, `rgba(0, 0, 0, ${0.98 * ls.blend})`);
+        grad.addColorStop(0.55, `rgba(0, 0, 0, ${0.65 * ls.blend})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        lctx.fillStyle = grad;
+        lctx.beginPath();
+        lctx.arc(light.x, light.y, r, 0, Math.PI * 2);
+        lctx.fill();
+      }
+      lctx.restore();
+
+      // Apply darkness mask
+      ctx.drawImage(this.lightCanvas, 0, 0);
+
+      // Additive warm/cool color tint on active lights
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        if (!ls || ls.blend <= 0.01) continue;
+        const [cr, cg, cb] = light.color;
+        const grad = ctx.createRadialGradient(light.x, light.y, 6, light.x, light.y, light.radius);
+        grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${0.28 * light.intensity * ls.blend})`);
+        grad.addColorStop(0.5, `rgba(${cr}, ${cg}, ${cb}, ${0.1 * light.intensity * ls.blend})`);
+        grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, light.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawInteractiveObjects(ctx) {
+      const state = this.stateManager.state;
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.005);
+
+      // Vault artifact
+      const art = LEVEL.ARTIFACT;
+      ctx.save();
+      ctx.shadowColor = '#2dd4bf';
+      ctx.shadowBlur = 14 * pulse;
+      ctx.fillStyle = '#5eead4';
+      ctx.beginPath();
+      ctx.arc(art.x, art.y, art.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ccfbf1';
+      ctx.stroke();
+      ctx.restore();
+
+      // Light fixtures
+      for (const light of LEVEL.LIGHTS) {
+        const ls = state.lightStates[light.id];
+        const isOn = ls && ls.isOn;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = isOn ? '#fde047' : '#334155';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isOn ? '#fef08a' : '#64748b';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Interactive wall switches (always clearly visible above darkness)
+      for (const sw of LEVEL.SWITCHES) {
+        const ls = state.lightStates[sw.lightId];
+        const isOn = ls && ls.isOn;
+        const isNear = state.nearbySwitchId === sw.lightId && state.phase === PHASES.PLAYING;
+
+        ctx.save();
+        if (isNear) {
+          ctx.strokeStyle = `rgba(250, 204, 21, ${0.5 + 0.5 * pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, 17, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = isOn ? '#facc15' : '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(sw.x - 9, sw.y - 9, 18, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isOn ? '#fde047' : '#475569';
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isNear) {
+          ctx.font = '700 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText('[Space]', sw.x, sw.y - 22);
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawPlayer(ctx) {
+      const p = this.stateManager.state.player;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+
+      // Subtle shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.beginPath();
+      ctx.arc(2, 3, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.stroke();
+
+      // Facing indicator
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(p.radius - 4, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     _render() {
       const ctx = this.viewport.ctx;
       const width = this.viewport.logicalWidth;
       const height = this.viewport.logicalHeight;
-      const state = this.stateManager.state;
-      const blend = state.lightBlend;
 
       this.viewport.applyTransform();
 
-      const bgR = Math.round(12 + (248 - 12) * blend);
-      const bgG = Math.round(18 + (244 - 18) * blend);
-      const bgB = Math.round(36 + (226 - 36) * blend);
-      ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
+      ctx.fillStyle = '#090d16';
       ctx.fillRect(0, 0, width, height);
 
-      const bulbX = width / 2;
-      const bulbY = 170;
-      const glow = ctx.createRadialGradient(bulbX, bulbY, 16, bulbX, bulbY, 340);
-      glow.addColorStop(0, `rgba(250, 204, 21, ${0.42 * blend})`);
-      glow.addColorStop(0.55, `rgba(250, 204, 21, ${0.14 * blend})`);
-      glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
+      // Rooms & floors
+      for (const room of LEVEL.ROOMS) {
+        this._drawFloor(ctx, room);
+      }
 
-      ctx.strokeStyle = blend > 0.5 ? '#475569' : '#64748b';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(bulbX, 0);
-      ctx.lineTo(bulbX, bulbY - 40);
-      ctx.stroke();
+      // Furniture
+      for (const item of LEVEL.FURNITURE) {
+        this._drawFurniture(ctx, item);
+      }
 
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(bulbX - 18, bulbY - 46, 36, 22);
+      // Walls
+      for (const wall of LEVEL.WALLS) {
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(wall.x + 0.5, wall.y + 0.5, wall.w - 1, wall.h - 1);
+      }
 
-      ctx.beginPath();
-      ctx.arc(bulbX, bulbY + 8, 36, 0, Math.PI * 2);
-      ctx.fillStyle = blend > 0.5 ? '#fde047' : '#1e293b';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = blend > 0.5 ? '#eab308' : '#475569';
-      ctx.stroke();
+      // Moonlight windows
+      for (const win of LEVEL.WINDOWS) {
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(win.x, win.y, win.w, win.h);
+      }
 
-      const plateX = width / 2 - 46;
-      const plateY = 310;
-      const plateW = 92;
-      const plateH = 140;
+      // Player
+      this._drawPlayer(ctx);
 
-      ctx.fillStyle = blend > 0.5 ? '#e2e8f0' : '#1e293b';
-      ctx.strokeStyle = blend > 0.5 ? '#cbd5e1' : '#334155';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(plateX, plateY, plateW, plateH, 14);
-      ctx.fill();
-      ctx.stroke();
+      // Darkness & multiple light sources
+      this._drawLighting(ctx);
 
-      const rockerX = width / 2 - 22;
-      const rockerY = plateY + (state.isLightOn ? 24 : 58);
-      ctx.fillStyle = state.isLightOn ? '#facc15' : '#475569';
-      ctx.beginPath();
-      ctx.roundRect(rockerX, rockerY, 44, 58, 8);
-      ctx.fill();
-
-      ctx.fillStyle = blend > 0.5 ? '#cbd5e1' : '#0b1120';
-      ctx.fillRect(0, height - 56, width, 56);
-
-      ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = blend > 0.5 ? '#334155' : '#cbd5e1';
-      ctx.fillText(
-        state.isLightOn ? 'Light is ON — click or press Space' : 'Light is OFF — click or press Space',
-        width / 2,
-        height - 90
-      );
+      // Interactive switches, bulbs, and vault artifact drawn above darkness
+      this._drawInteractiveObjects(ctx);
     }
   }
 

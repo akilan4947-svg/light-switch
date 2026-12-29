@@ -8,11 +8,27 @@
     GAMEOVER: 'gameover',
   });
 
+  function createLightStates() {
+    const level = global.LightSwitchLevel;
+    const states = {};
+    if (level && Array.isArray(level.LIGHTS)) {
+      for (const light of level.LIGHTS) {
+        states[light.id] = {
+          isOn: Boolean(light.isOn),
+          blend: light.isOn ? 1 : 0,
+        };
+      }
+    }
+    return states;
+  }
+
   function createInitialState() {
+    const lights = createLightStates();
+    const anyOn = Object.values(lights).some((l) => l.isOn);
     return {
       phase: PHASES.MENU,
-      isLightOn: true,
-      lightBlend: 1,
+      isLightOn: anyOn,
+      lightStates: lights,
       score: 0,
       bestScore: 0,
       level: 1,
@@ -20,6 +36,20 @@
       elapsedTime: 0,
       lastFrameTime: 0,
       deltaTime: 0,
+      player: {
+        x: 200,
+        y: 368,
+        radius: 13,
+        angle: 0,
+        speed: 170,
+      },
+      nearbySwitchId: null,
+      keys: {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+      },
       input: {
         pointerX: 0,
         pointerY: 0,
@@ -106,11 +136,23 @@
       this._emit();
     }
 
-    toggleLight() {
+    toggleLight(lightId) {
       if (this._state.phase !== PHASES.PLAYING) {
         return;
       }
-      this._state.isLightOn = !this._state.isLightOn;
+      const targetId = lightId || this._state.nearbySwitchId;
+      if (targetId && this._state.lightStates[targetId]) {
+        const light = this._state.lightStates[targetId];
+        light.isOn = !light.isOn;
+      } else {
+        // Fallback: toggle all lights together
+        const turnOn = !this._state.isLightOn;
+        for (const light of Object.values(this._state.lightStates)) {
+          light.isOn = turnOn;
+        }
+      }
+
+      this._state.isLightOn = Object.values(this._state.lightStates).some((l) => l.isOn);
       this._state.toggleCount += 1;
       this._state.score += 1;
       this._state.level = Math.floor(this._state.toggleCount / 10) + 1;
@@ -118,6 +160,10 @@
         this._state.bestScore = this._state.score;
       }
       this._emit();
+    }
+
+    getLightsOnCount() {
+      return Object.values(this._state.lightStates).filter((l) => l.isOn).length;
     }
 
     updateFrameTiming(timestamp) {
