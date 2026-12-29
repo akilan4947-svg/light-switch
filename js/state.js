@@ -81,6 +81,8 @@
       bestScore: 0,
       level: 1,
       toggleCount: 0,
+      timeRemaining: 90,
+      objectiveDone: false,
       elapsedTime: 0,
       lastFrameTime: 0,
       deltaTime: 0,

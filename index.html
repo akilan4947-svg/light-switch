@@ -23,8 +23,16 @@
           <span id="hud-light" class="stat-value">ON</span>
         </div>
         <div class="stat">
+          <span class="stat-label">Time</span>
+          <span id="hud-time" class="stat-value">90s</span>
+        </div>
+        <div class="stat">
           <span class="stat-label">Stealth</span>
           <span id="hud-stealth" class="stat-value">Visible</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Objective</span>
+          <span id="hud-objective" class="stat-value">0/1</span>
         </div>
         <div class="stat">
           <span class="stat-label">Score</span>
@@ -46,6 +54,8 @@
         <canvas id="game-canvas" width="800" height="600" aria-label="Light Switch game canvas">
           Your browser does not support HTML5 Canvas.
         </canvas>
+
+        <div id="hud-toast" class="hud-toast hidden" aria-live="polite"></div>
 
         <div id="overlay-menu" class="overlay menu-overlay" role="dialog" aria-modal="false" aria-labelledby="menu-title">
           <div class="menu-card">

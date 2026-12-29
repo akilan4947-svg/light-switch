@@ -164,6 +164,39 @@ body {
   cursor: pointer;
 }
 
+.hud-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  z-index: 20;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.2s ease;
+}
+
+.hud-toast.hidden {
+  display: none;
+}
+
+.hud-toast.toast-hide {
+  background: rgba(13, 148, 136, 0.92);
+  border-color: #5eead4;
+  color: #f0fdfa;
+}
+
+.hud-toast.toast-alert {
+  background: rgba(220, 38, 38, 0.92);
+  border-color: #fca5a5;
+  color: #fef2f2;
+}
+
 .overlay {
   position: absolute;
   inset: 0;

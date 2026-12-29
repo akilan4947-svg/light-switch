@@ -47,6 +47,7 @@
       this.noiseRipples = [];
       this._playerStepTimer = 0;
       this._guardStepTimer = 0;
+      this._toastTimer = 0;
 
       // Offscreen darkness/lightmap canvas for crisp stealth lighting
       this.lightCanvas = document.createElement('canvas');
@@ -57,8 +58,11 @@
       this.ui = {
         phase: document.getElementById('hud-phase'),
         light: document.getElementById('hud-light'),
+        time: document.getElementById('hud-time'),
         stealth: document.getElementById('hud-stealth'),
+        objective: document.getElementById('hud-objective'),
         score: document.getElementById('hud-score'),
+        toast: document.getElementById('hud-toast'),
         level: document.getElementById('hud-level'),
         finalScore: document.getElementById('final-score'),
         levelCompleteScore: document.getElementById('level-complete-score'),
@@ -302,8 +306,13 @@
             this.stateManager.toggleDoor(this.stateManager.state.nearbyDoorId);
           } else {
             const p = this.stateManager.state.player;
+            const prevOn = this.stateManager.getLightsOnCount();
             this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
-            if (this.audio) this.audio.playSwitch(this.stateManager.state.isLightOn);
+            const nextOn = this.stateManager.getLightsOnCount();
+            if (this.audio) this.audio.playSwitch(nextOn > prevOn);
+            if (nextOn < prevOn) {
+              this._showToast('Hiding area created (8s)', 'hide');
+            }
             this._emitNoise(p.x, p.y, 145);
           }
         }
@@ -385,14 +394,28 @@
       this.stateManager.setPointer(0, 0, false);
     }
 
+    _showToast(message, type) {
+      if (!this.ui.toast) return;
+      this.ui.toast.textContent = message;
+      this.ui.toast.className = `hud-toast ${type === 'alert' ? 'toast-alert' : 'toast-hide'}`;
+      this._toastTimer = 2.2;
+    }
+
     _syncUI(state) {
       const phaseLabel = state.phase.replace('_', ' ');
       this.ui.phase.textContent = phaseLabel;
       const onCount = this.stateManager.getLightsOnCount();
       this.ui.light.textContent = `${onCount}/${LEVEL.LIGHTS.length}`;
+      if (this.ui.time) {
+        this.ui.time.textContent = `${Math.max(0, Math.ceil(state.timeRemaining))}s`;
+        this.ui.time.style.color = state.timeRemaining <= 15 ? '#f87171' : '#f8fafc';
+      }
       if (this.ui.stealth) {
         this.ui.stealth.textContent = state.player.isHidden ? 'HIDDEN' : 'Visible';
         this.ui.stealth.style.color = state.player.isHidden ? '#5eead4' : '#fde047';
+      }
+      if (this.ui.objective) {
+        this.ui.objective.textContent = state.objectiveDone ? '1/1' : '0/1';
       }
       this.ui.score.textContent = String(state.score);
       this.ui.level.textContent = String(state.level);
@@ -512,6 +535,28 @@
 
       if (state.phase !== PHASES.PLAYING) {
         return;
+      }
+
+      // Tick toast feedback banner
+      if (this._toastTimer > 0) {
+        this._toastTimer -= dt;
+        if (this._toastTimer <= 0 && this.ui.toast) {
+          this.ui.toast.classList.add('hidden');
+        }
+      }
+
+      // Level countdown timer
+      if (state.timeRemaining > 0) {
+        const prevSec = Math.ceil(state.timeRemaining);
+        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+        if (Math.ceil(state.timeRemaining) !== prevSec) {
+          this._syncUI(state);
+        }
+        if (state.timeRemaining <= 0) {
+          this._clearMovementKeys();
+          this.stateManager.endGame();
+          return;
+        }
       }
 
       // Player smooth movement with acceleration & damping
@@ -664,6 +709,8 @@
       // Check Vault artifact objective to trigger LEVEL_COMPLETE / VICTORY
       const art = LEVEL.ARTIFACT;
       if (Math.hypot(p.x - art.x, p.y - art.y) < p.radius + art.radius + 14) {
+        state.objectiveDone = true;
+        this._syncUI(state);
         if (this.selectedLevel >= 3) {
           this.stateManager.victory();
         } else {
@@ -1066,8 +1113,9 @@
           g.searchTimer = 0;
           g.alert = Math.min(1, g.alert + dt * 1.4);
           g.aiState = g.alert >= 0.35 ? 'ALERT' : 'SUSPICIOUS';
-          if (prevAi !== 'ALERT' && g.aiState === 'ALERT' && this.audio) {
-            this.audio.playAlert(true);
+          if (prevAi !== 'ALERT' && g.aiState === 'ALERT') {
+            if (this.audio) this.audio.playAlert(true);
+            this._showToast('DETECTED BY GUARD!', 'alert');
           } else if (prevAi === 'PATROL' && g.aiState === 'SUSPICIOUS' && this.audio) {
             this.audio.playAlert(false);
           }
