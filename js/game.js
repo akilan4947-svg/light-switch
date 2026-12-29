@@ -89,6 +89,7 @@
       this._loop = this._loop.bind(this);
       this._handleKeyDown = this._handleKeyDown.bind(this);
       this._handleKeyUp = this._handleKeyUp.bind(this);
+      this._handleWindowBlur = this._handleWindowBlur.bind(this);
       this._handlePointerDown = this._handlePointerDown.bind(this);
       this._handlePointerMove = this._handlePointerMove.bind(this);
       this._handlePointerLeave = this._handlePointerLeave.bind(this);
@@ -214,22 +215,49 @@
     }
 
     _bindInput() {
-      window.addEventListener('keydown', this._handleKeyDown);
+      window.addEventListener('keydown', this._handleKeyDown, { passive: false });
       window.addEventListener('keyup', this._handleKeyUp);
+      window.addEventListener('blur', this._handleWindowBlur);
       this.canvasEl.addEventListener('pointerdown', this._handlePointerDown);
       this.canvasEl.addEventListener('pointermove', this._handlePointerMove);
       this.canvasEl.addEventListener('pointerleave', this._handlePointerLeave);
     }
 
-    _handleKeyDown(event) {
-      const keys = this.stateManager.state.keys;
-      if (event.code === 'KeyW' || event.code === 'ArrowUp') keys.up = true;
-      if (event.code === 'KeyS' || event.code === 'ArrowDown') keys.down = true;
-      if (event.code === 'KeyA' || event.code === 'ArrowLeft') keys.left = true;
-      if (event.code === 'KeyD' || event.code === 'ArrowRight') keys.right = true;
+    _clearMovementKeys() {
+      const state = this.stateManager.state;
+      state.keys.up = false;
+      state.keys.down = false;
+      state.keys.left = false;
+      state.keys.right = false;
+      state.player.vx = 0;
+      state.player.vy = 0;
+      state.player.isMoving = false;
+    }
 
-      if (event.code === 'Space' || event.code === 'KeyE') {
+    _handleWindowBlur() {
+      this._clearMovementKeys();
+    }
+
+    _handleKeyDown(event) {
+      const code = event.code;
+      const isArrow =
+        code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight';
+
+      // Prevent browser scrolling for Arrow keys and Space
+      if (isArrow || code === 'Space') {
         event.preventDefault();
+      }
+
+      const keys = this.stateManager.state.keys;
+      if (code === 'KeyW' || code === 'ArrowUp') keys.up = true;
+      if (code === 'KeyS' || code === 'ArrowDown') keys.down = true;
+      if (code === 'KeyA' || code === 'ArrowLeft') keys.left = true;
+      if (code === 'KeyD' || code === 'ArrowRight') keys.right = true;
+
+      if (code === 'Space' || code === 'KeyE') {
         // Gameplay only starts when Play Game is clicked
         if (this.stateManager.state.phase === PHASES.PLAYING) {
           if (this.stateManager.state.nearbyDoorId) {
@@ -238,9 +266,18 @@
             this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
           }
         }
-      } else if (event.code === 'KeyP' || event.code === 'Escape') {
-        this.stateManager.togglePause();
-      } else if (event.code === 'KeyR' && this.stateManager.state.phase !== PHASES.MENU) {
+      } else if (code === 'KeyP' || code === 'Escape') {
+        event.preventDefault();
+        if (
+          this.stateManager.state.phase === PHASES.PLAYING ||
+          this.stateManager.state.phase === PHASES.PAUSED
+        ) {
+          this.stateManager.togglePause();
+          this._clearMovementKeys();
+        }
+      } else if (code === 'KeyR' && this.stateManager.state.phase !== PHASES.MENU) {
+        event.preventDefault();
+        this._clearMovementKeys();
         this._startSelectedLevel();
       }
     }
