@@ -932,24 +932,6 @@
       const guards = state.guardStates || [];
 
       for (const g of guards) {
-        const target = g.path[g.waypointIndex];
-        const dx = target.x - g.x;
-        const dy = target.y - g.y;
-        const dist = Math.hypot(dx, dy);
-
-        if (dist < 4) {
-          g.waypointIndex = (g.waypointIndex + 1) % g.path.length;
-        } else {
-          const step = Math.min(dist, g.speed * dt);
-          g.x += (dx / dist) * step;
-          g.y += (dy / dist) * step;
-          const desiredAngle = Math.atan2(dy, dx);
-          let diff = desiredAngle - g.angle;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          g.angle += diff * Math.min(1, 8 * dt);
-        }
-
         // Ignore the player when properly concealed in dark zones
         let sees = false;
         if (!p.isHidden) {
@@ -968,32 +950,96 @@
         }
 
         g.seesPlayer = sees;
+
+        // AI State Transitions: PATROL -> SUSPICIOUS -> ALERT -> SEARCHING -> PATROL
         if (sees) {
+          g.investigateTarget = { x: p.x, y: p.y };
+          g.searchTimer = 0;
           g.alert = Math.min(1, g.alert + dt * 1.4);
+          g.aiState = g.alert >= 0.35 ? 'ALERT' : 'SUSPICIOUS';
           if (g.alert >= 1) {
             this._clearMovementKeys();
             this.stateManager.endGame();
             return;
           }
         } else {
-          g.alert = Math.max(0, g.alert - dt * 0.8);
+          g.alert = Math.max(0, g.alert - dt * 0.65);
+          if (g.aiState === 'ALERT') {
+            g.aiState = 'SEARCHING';
+            g.searchTimer = 3.2;
+          } else if (g.aiState === 'SUSPICIOUS' && !g.investigateTarget) {
+            g.aiState = 'SEARCHING';
+            g.searchTimer = 2.4;
+          }
+        }
+
+        // Movement & facing based on current AI state
+        if (g.aiState === 'ALERT' && g.investigateTarget) {
+          this._moveGuardToward(g, g.investigateTarget.x, g.investigateTarget.y, g.speed * 1.25, dt);
+        } else if (g.aiState === 'SUSPICIOUS' && g.investigateTarget) {
+          const d = this._moveGuardToward(g, g.investigateTarget.x, g.investigateTarget.y, g.speed * 0.9, dt);
+          if (d < 10) {
+            g.investigateTarget = null;
+            g.aiState = 'SEARCHING';
+            g.searchTimer = 2.6;
+          }
+        } else if (g.aiState === 'SEARCHING') {
+          g.searchTimer -= dt;
+          // Sweep left and right looking for the player
+          g.angle += Math.sin(g.searchTimer * 3.8) * 2.1 * dt;
+          if (g.searchTimer <= 0) {
+            g.aiState = 'PATROL';
+            g.investigateTarget = null;
+          }
+        } else {
+          const target = g.path[g.waypointIndex];
+          const d = this._moveGuardToward(g, target.x, target.y, g.speed, dt);
+          if (d < 4) {
+            g.waypointIndex = (g.waypointIndex + 1) % g.path.length;
+          }
         }
       }
+    }
+
+    _moveGuardToward(g, tx, ty, speed, dt) {
+      const dx = tx - g.x;
+      const dy = ty - g.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.5) {
+        const step = Math.min(dist, speed * dt);
+        const nx = g.x + (dx / dist) * step;
+        const ny = g.y + (dy / dist) * step;
+        if (!this._collidesWorld(nx, g.y, 12)) g.x = nx;
+        if (!this._collidesWorld(g.x, ny, 12)) g.y = ny;
+
+        const desiredAngle = Math.atan2(dy, dx);
+        let diff = desiredAngle - g.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        g.angle += diff * Math.min(1, 8 * dt);
+      }
+      return dist;
     }
 
     _drawGuards(ctx) {
       const guards = this.stateManager.state.guardStates || [];
       for (const g of guards) {
         ctx.save();
-        // Vision cone
+        // Vision cone colored by AI state
         ctx.translate(g.x, g.y);
         ctx.rotate(g.angle);
         const coneGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, g.visionRange);
-        if (g.seesPlayer) {
-          coneGrad.addColorStop(0, 'rgba(239, 68, 68, 0.45)');
+        if (g.aiState === 'ALERT') {
+          coneGrad.addColorStop(0, 'rgba(239, 68, 68, 0.48)');
           coneGrad.addColorStop(1, 'rgba(239, 68, 68, 0.02)');
+        } else if (g.aiState === 'SUSPICIOUS') {
+          coneGrad.addColorStop(0, 'rgba(249, 115, 22, 0.42)');
+          coneGrad.addColorStop(1, 'rgba(249, 115, 22, 0.02)');
+        } else if (g.aiState === 'SEARCHING') {
+          coneGrad.addColorStop(0, 'rgba(234, 179, 8, 0.36)');
+          coneGrad.addColorStop(1, 'rgba(234, 179, 8, 0.02)');
         } else {
-          coneGrad.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+          coneGrad.addColorStop(0, 'rgba(251, 191, 36, 0.25)');
           coneGrad.addColorStop(1, 'rgba(251, 191, 36, 0.01)');
         }
         ctx.fillStyle = coneGrad;
@@ -1004,28 +1050,42 @@
         ctx.fill();
 
         // Guard body
+        const ringColor =
+          g.aiState === 'ALERT'
+            ? '#ef4444'
+            : g.aiState === 'SUSPICIOUS'
+              ? '#f97316'
+              : g.aiState === 'SEARCHING'
+                ? '#eab308'
+                : '#f59e0b';
         ctx.fillStyle = '#0f172a';
         ctx.beginPath();
         ctx.arc(0, 0, 12, 0, Math.PI * 2);
         ctx.fill();
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = g.seesPlayer ? '#ef4444' : '#f59e0b';
+        ctx.strokeStyle = ringColor;
         ctx.stroke();
 
         // Guard visor
-        ctx.fillStyle = g.seesPlayer ? '#fca5a5' : '#fde047';
+        ctx.fillStyle = g.aiState === 'ALERT' ? '#fca5a5' : '#fde047';
         ctx.beginPath();
         ctx.roundRect(4, -4, 4, 8, 2);
         ctx.fill();
         ctx.restore();
 
-        // Alert badge when spotting visible player
-        if (g.alert > 0.05) {
+        // AI status badge above guard
+        if (g.aiState !== 'PATROL') {
           ctx.save();
           ctx.font = '900 13px system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillStyle = g.seesPlayer ? '#f87171' : '#fbbf24';
-          ctx.fillText('!', g.x, g.y - 18);
+          ctx.fillStyle =
+            g.aiState === 'ALERT'
+              ? '#f87171'
+              : g.aiState === 'SUSPICIOUS'
+                ? '#fb923c'
+                : '#fde047';
+          const symbol = g.aiState === 'ALERT' ? '!' : g.aiState === 'SEARCHING' ? '??' : '?';
+          ctx.fillText(symbol, g.x, g.y - 18);
           ctx.restore();
         }
       }

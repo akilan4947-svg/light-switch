@@ -33,6 +33,9 @@
       visionRange: g.visionRange,
       visionFov: g.visionFov,
       alert: 0, // 0 = patrolling, 1 = caught
+      aiState: 'PATROL', // PATROL | SUSPICIOUS | ALERT | SEARCHING
+      searchTimer: 0,
+      investigateTarget: null,
       seesPlayer: false,
       path: g.path,
     }));
