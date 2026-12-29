@@ -244,6 +244,8 @@
       this.stateManager.startGame();
       const state = this.stateManager.state;
       state.level = this.selectedLevel;
+      // Scale level countdown timer for increasing difficulty
+      state.timeRemaining = this.selectedLevel >= 3 ? 60 : this.selectedLevel === 2 ? 75 : 90;
       // Level 1 uses 1 basic guard as a structured tutorial environment
       if (this.selectedLevel === 1 && Array.isArray(state.guardStates)) {
         state.guardStates = state.guardStates.slice(0, 1);
@@ -818,8 +820,10 @@
         if (state.objectives) state.objectives.reachedExit = true;
         this._syncUI(state);
         if (this.selectedLevel >= 3) {
+          if (this.audio) this.audio.playVictory();
           this.stateManager.victory();
         } else {
+          if (this.audio) this.audio.playLevelComplete();
           this.stateManager.completeLevel();
         }
       }
@@ -1227,6 +1231,7 @@
           }
           if (g.alert >= 1) {
             this._clearMovementKeys();
+            if (this.audio) this.audio.playGameOver();
             this.stateManager.endGame();
             return;
           }

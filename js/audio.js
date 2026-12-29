@@ -63,6 +63,21 @@
         this._playTone(320, 420, 0.12, 'triangle', 0.04);
       }
     }
+
+    playLevelComplete() {
+      this._playTone(523, 659, 0.12, 'triangle', 0.055);
+      setTimeout(() => this._playTone(659, 784, 0.16, 'triangle', 0.055), 110);
+    }
+
+    playVictory() {
+      this._playTone(523, 659, 0.12, 'triangle', 0.06);
+      setTimeout(() => this._playTone(659, 784, 0.12, 'triangle', 0.06), 110);
+      setTimeout(() => this._playTone(784, 1046, 0.22, 'triangle', 0.065), 220);
+    }
+
+    playGameOver() {
+      this._playTone(280, 140, 0.26, 'sawtooth', 0.055);
+    }
   }
 
   global.LightSwitchAudio = {
