@@ -40,9 +40,13 @@
         logicalHeight: LEVEL.WORLD.height,
       });
       this.stateManager = new GameStateManager();
+      this.audio = global.LightSwitchAudio ? new global.LightSwitchAudio.SoundManager() : null;
       this.rafId = null;
       this._eventsBound = false;
       this._loopRunning = false;
+      this.noiseRipples = [];
+      this._playerStepTimer = 0;
+      this._guardStepTimer = 0;
 
       // Offscreen darkness/lightmap canvas for crisp stealth lighting
       this.lightCanvas = document.createElement('canvas');
@@ -254,7 +258,25 @@
       this._clearMovementKeys();
     }
 
+    _emitNoise(x, y, radius) {
+      this.noiseRipples.push({ x, y, r: 6, maxR: radius, alpha: 0.65 });
+      const state = this.stateManager.state;
+      if (state.phase !== PHASES.PLAYING) return;
+      for (const g of state.guardStates || []) {
+        if (g.aiState === 'ALERT') continue;
+        const d = Math.hypot(g.x - x, g.y - y);
+        if (d <= radius) {
+          g.investigateTarget = { x, y };
+          if (g.aiState === 'PATROL') {
+            g.aiState = 'SUSPICIOUS';
+            if (this.audio) this.audio.playAlert(false);
+          }
+        }
+      }
+    }
+
     _handleKeyDown(event) {
+      if (this.audio) this.audio.unlock();
       const code = event.code;
       const isArrow =
         code === 'ArrowUp' ||
@@ -279,7 +301,10 @@
           if (this.stateManager.state.nearbyDoorId) {
             this.stateManager.toggleDoor(this.stateManager.state.nearbyDoorId);
           } else {
+            const p = this.stateManager.state.player;
             this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
+            if (this.audio) this.audio.playSwitch(this.stateManager.state.isLightOn);
+            this._emitNoise(p.x, p.y, 145);
           }
         }
       } else if (code === 'KeyP' || code === 'Escape') {
@@ -307,6 +332,7 @@
     }
 
     _handlePointerDown(event) {
+      if (this.audio) this.audio.unlock();
       const coords = this.viewport.toLogicalCoords(event.clientX, event.clientY);
       this.stateManager.setPointer(coords.x, coords.y, true);
       if (this.stateManager.state.phase !== PHASES.PLAYING) {
@@ -533,6 +559,31 @@
           p.vy = 0;
         }
         p.walkPhase += dt * (speedNow / 18);
+        this._playerStepTimer -= dt;
+        if (this._playerStepTimer <= 0) {
+          this._playerStepTimer = 0.34;
+          if (this.audio) this.audio.playPlayerStep();
+          this._emitNoise(p.x, p.y, 82);
+        }
+      } else {
+        this._playerStepTimer = 0.08;
+      }
+
+      // Update expanding noise ripples
+      for (let i = this.noiseRipples.length - 1; i >= 0; i--) {
+        const nr = this.noiseRipples[i];
+        nr.r += (nr.maxR - nr.r) * Math.min(1, 5.5 * dt) + 28 * dt;
+        nr.alpha -= dt * 1.1;
+        if (nr.alpha <= 0 || nr.r >= nr.maxR) {
+          this.noiseRipples.splice(i, 1);
+        }
+      }
+
+      // Periodic guard footsteps
+      this._guardStepTimer -= dt;
+      if (this._guardStepTimer <= 0) {
+        this._guardStepTimer = 0.55;
+        if (this.audio) this.audio.playGuardStep();
       }
 
       if (p.isMoving) {
@@ -1009,11 +1060,17 @@
         g.seesPlayer = sees;
 
         // AI State Transitions: PATROL -> SUSPICIOUS -> ALERT -> SEARCHING -> PATROL
+        const prevAi = g.aiState;
         if (sees) {
           g.investigateTarget = { x: p.x, y: p.y };
           g.searchTimer = 0;
           g.alert = Math.min(1, g.alert + dt * 1.4);
           g.aiState = g.alert >= 0.35 ? 'ALERT' : 'SUSPICIOUS';
+          if (prevAi !== 'ALERT' && g.aiState === 'ALERT' && this.audio) {
+            this.audio.playAlert(true);
+          } else if (prevAi === 'PATROL' && g.aiState === 'SUSPICIOUS' && this.audio) {
+            this.audio.playAlert(false);
+          }
           if (g.alert >= 1) {
             this._clearMovementKeys();
             this.stateManager.endGame();
@@ -1325,6 +1382,17 @@
         }
         ctx.restore();
       }
+
+      // Draw subtle expanding noise ripples
+      ctx.save();
+      for (const nr of this.noiseRipples) {
+        ctx.strokeStyle = `rgba(125, 211, 252, ${Math.max(0, nr.alpha)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(nr.x, nr.y, nr.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       // Player
       this._drawPlayer(ctx);
