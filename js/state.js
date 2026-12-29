@@ -83,6 +83,11 @@
       toggleCount: 0,
       timeRemaining: 90,
       objectiveDone: false,
+      objectives: {
+        switchedLight: false,
+        usedHidingZone: false,
+        reachedExit: false,
+      },
       elapsedTime: 0,
       lastFrameTime: 0,
       deltaTime: 0,

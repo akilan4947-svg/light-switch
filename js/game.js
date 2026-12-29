@@ -317,6 +317,12 @@
             if (nextOn < prevOn) {
               this._showToast('Hiding area created (8s)', 'hide');
             }
+            const obj = this.stateManager.state.objectives;
+            if (obj && !obj.switchedLight) {
+              obj.switchedLight = true;
+              this._showToast('Objective 1/3: Light toggled!', 'hide');
+              this._syncUI(this.stateManager.state);
+            }
             this._emitNoise(p.x, p.y, 145);
           }
         }
@@ -419,7 +425,11 @@
         this.ui.stealth.style.color = state.player.isHidden ? '#5eead4' : '#fde047';
       }
       if (this.ui.objective) {
-        this.ui.objective.textContent = state.objectiveDone ? '1/1' : '0/1';
+        const obj = state.objectives;
+        const doneCount = obj
+          ? (obj.switchedLight ? 1 : 0) + (obj.usedHidingZone ? 1 : 0) + (obj.reachedExit ? 1 : 0)
+          : state.objectiveDone ? 1 : 0;
+        this.ui.objective.textContent = `${doneCount}/3`;
       }
       this.ui.score.textContent = String(state.score);
       this.ui.level.textContent = String(state.level);
@@ -704,6 +714,10 @@
       const nextHidden = p.visibility < 0.22;
       if (nextHidden !== p.isHidden) {
         p.isHidden = nextHidden;
+        if (p.isHidden && state.objectives && !state.objectives.usedHidingZone) {
+          state.objectives.usedHidingZone = true;
+          this._showToast('Objective 2/3: Concealed in dark zone!', 'hide');
+        }
         this._syncUI(state);
       }
 
@@ -714,6 +728,7 @@
       const art = LEVEL.ARTIFACT;
       if (Math.hypot(p.x - art.x, p.y - art.y) < p.radius + art.radius + 14) {
         state.objectiveDone = true;
+        if (state.objectives) state.objectives.reachedExit = true;
         this._syncUI(state);
         if (this.selectedLevel >= 3) {
           this.stateManager.victory();
