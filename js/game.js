@@ -1240,8 +1240,8 @@
         const ls = state.lightStates[light.id];
         if (!ls || ls.isOn) continue;
         ctx.save();
-        ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
-        ctx.fillStyle = 'rgba(13, 148, 136, 0.08)';
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.42)';
+        ctx.fillStyle = 'rgba(13, 148, 136, 0.1)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
@@ -1249,6 +1249,23 @@
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
+
+        // Display countdown directly inside the temporary hiding area
+        if (ls.autoRestoreTimer > 0) {
+          const secs = Math.ceil(ls.autoRestoreTimer);
+          const frac = Math.max(0, Math.min(1, ls.autoRestoreTimer / TEMP_DARK_DURATION));
+          ctx.font = '700 12px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#99f6e4';
+          ctx.fillText(`HIDING: ${secs}s`, light.x, light.y - 22);
+
+          // Subtle progress bar under the label
+          const barW = 54;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+          ctx.fillRect(light.x - barW / 2, light.y - 16, barW, 4);
+          ctx.fillStyle = '#2dd4bf';
+          ctx.fillRect(light.x - barW / 2, light.y - 16, barW * frac, 4);
+        }
         ctx.restore();
       }
 
