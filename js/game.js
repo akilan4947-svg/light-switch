@@ -221,6 +221,10 @@
       this.stateManager.startGame();
       const state = this.stateManager.state;
       state.level = this.selectedLevel;
+      // Level 1 uses 1 basic guard as a structured tutorial environment
+      if (this.selectedLevel === 1 && Array.isArray(state.guardStates)) {
+        state.guardStates = state.guardStates.slice(0, 1);
+      }
       // Adjust initial lighting per selected level
       for (const light of LEVEL.LIGHTS) {
         const ls = state.lightStates[light.id];
@@ -1453,6 +1457,19 @@
 
       // Interactive switches, bulbs, and vault artifact drawn above darkness
       this._drawInteractiveObjects(ctx);
+
+      // Level 1 tutorial callouts directly on the floor plan
+      if (this.stateManager.state.level === 1 && this.stateManager.state.phase === PHASES.PLAYING) {
+        ctx.save();
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+        ctx.fillText('1. Move: WASD / Arrows', 200, 398);
+        ctx.fillText('2. Press [E] near switch to hide', 142, 286);
+        ctx.fillText('3. Avoid light & guard cone', 400, 336);
+        ctx.fillText('4. Open door [E] & reach Core', 580, 466);
+        ctx.restore();
+      }
 
       // Subtle animated dust motes drifting across the scene
       ctx.save();
