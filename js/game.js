@@ -415,6 +415,12 @@
           }
         }
       }
+      // Tall furniture, storage boxes, and pillars also provide cover
+      for (const item of LEVEL.FURNITURE) {
+        if (item.cover && segmentIntersectsRect(x1, y1, x2, y2, item)) {
+          return false;
+        }
+      }
       return true;
     }
 
@@ -739,6 +745,27 @@
           ctx.fillStyle = bookColors[i % bookColors.length];
           ctx.fillRect(item.x + 6, y, item.w - 12, 10);
         }
+      } else if (item.type === 'pillar') {
+        ctx.fillStyle = item.color;
+        ctx.fillRect(item.x, item.y, item.w, item.h);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(item.x + 4, item.y + 4, item.w - 8, item.h - 8);
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(item.x + 0.5, item.y + 0.5, item.w - 1, item.h - 1);
+      } else if (item.type === 'crate') {
+        ctx.fillStyle = item.color;
+        ctx.fillRect(item.x, item.y, item.w, item.h);
+        ctx.strokeStyle = '#3f2e1f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(item.x + 1, item.y + 1, item.w - 2, item.h - 2);
+        // Cross brace detail
+        ctx.beginPath();
+        ctx.moveTo(item.x + 4, item.y + 4);
+        ctx.lineTo(item.x + item.w - 4, item.y + item.h - 4);
+        ctx.moveTo(item.x + item.w - 4, item.y + 4);
+        ctx.lineTo(item.x + 4, item.y + item.h - 4);
+        ctx.stroke();
       } else {
         ctx.fillStyle = item.color;
         ctx.beginPath();

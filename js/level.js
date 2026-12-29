@@ -57,17 +57,21 @@
     { id: 'plant2', type: 'plant', x: 422, y: 44, w: 34, h: 34, solid: true, color: '#1f6f50' },
 
     // Hallway
-    { id: 'console', type: 'table', x: 320, y: 340, w: 160, h: 28, solid: true, color: '#5a4332' },
+    { id: 'console', type: 'table', x: 320, y: 340, w: 160, h: 28, solid: true, cover: false, color: '#5a4332' },
+    { id: 'pillar-h1', type: 'pillar', x: 100, y: 348, w: 28, h: 28, solid: true, cover: true, color: '#475569' },
+    { id: 'pillar-h2', type: 'pillar', x: 672, y: 348, w: 28, h: 28, solid: true, cover: true, color: '#475569' },
 
     // Kitchen
-    { id: 'counter', type: 'counter', x: 40, y: 516, w: 220, h: 48, solid: true, color: '#475569' },
-    { id: 'island', type: 'table', x: 130, y: 454, w: 120, h: 38, solid: true, color: '#64748b' },
-    { id: 'fridge', type: 'appliance', x: 318, y: 506, w: 52, h: 56, solid: true, color: '#94a3b8' },
+    { id: 'counter', type: 'counter', x: 40, y: 516, w: 220, h: 48, solid: true, cover: true, color: '#475569' },
+    { id: 'island', type: 'table', x: 130, y: 454, w: 120, h: 38, solid: true, cover: false, color: '#64748b' },
+    { id: 'fridge', type: 'appliance', x: 318, y: 506, w: 52, h: 56, solid: true, cover: true, color: '#94a3b8' },
 
     // Vault Room
-    { id: 'crate1', type: 'crate', x: 428, y: 504, w: 56, h: 52, solid: true, color: '#5c4632' },
-    { id: 'crate2', type: 'crate', x: 492, y: 512, w: 46, h: 44, solid: true, color: '#6b533c' },
-    { id: 'pedestal', type: 'pedestal', x: 642, y: 486, w: 54, h: 54, solid: true, color: '#334155' },
+    { id: 'crate1', type: 'crate', x: 428, y: 504, w: 56, h: 52, solid: true, cover: true, color: '#5c4632' },
+    { id: 'crate2', type: 'crate', x: 492, y: 512, w: 46, h: 44, solid: true, cover: true, color: '#6b533c' },
+    { id: 'crate3', type: 'crate', x: 428, y: 446, w: 48, h: 44, solid: true, cover: true, color: '#5c4632' },
+    { id: 'pillar-v1', type: 'pillar', x: 580, y: 486, w: 26, h: 26, solid: true, cover: true, color: '#475569' },
+    { id: 'pedestal', type: 'pedestal', x: 642, y: 486, w: 54, h: 54, solid: true, cover: false, color: '#334155' },
   ];
 
   // Windows along the top/left edges providing subtle cool moonlight
