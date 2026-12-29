@@ -232,7 +232,11 @@
         event.preventDefault();
         // Gameplay only starts when Play Game is clicked
         if (this.stateManager.state.phase === PHASES.PLAYING) {
-          this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
+          if (this.stateManager.state.nearbyDoorId) {
+            this.stateManager.toggleDoor(this.stateManager.state.nearbyDoorId);
+          } else {
+            this.stateManager.toggleLight(this.stateManager.state.nearbySwitchId);
+          }
         }
       } else if (event.code === 'KeyP' || event.code === 'Escape') {
         this.stateManager.togglePause();
@@ -254,6 +258,22 @@
       this.stateManager.setPointer(coords.x, coords.y, true);
       if (this.stateManager.state.phase !== PHASES.PLAYING) {
         return;
+      }
+
+      // Check if user clicked on a door
+      if (LEVEL.DOORS) {
+        for (const door of LEVEL.DOORS) {
+          const pad = 10;
+          if (
+            coords.x >= door.x - pad &&
+            coords.x <= door.x + door.w + pad &&
+            coords.y >= door.y - pad &&
+            coords.y <= door.y + door.h + pad
+          ) {
+            this.stateManager.toggleDoor(door.id);
+            return;
+          }
+        }
       }
 
       // Check if user clicked on a specific wall switch
@@ -326,11 +346,20 @@
     }
 
     _collidesWorld(x, y, r) {
+      const state = this.stateManager.state;
       for (const wall of LEVEL.WALLS) {
         if (circleIntersectsRect(x, y, r, wall)) return true;
       }
       for (const item of LEVEL.FURNITURE) {
         if (item.solid && circleIntersectsRect(x, y, r, item)) return true;
+      }
+      if (LEVEL.DOORS) {
+        for (const door of LEVEL.DOORS) {
+          const ds = state.doorStates[door.id];
+          if (ds && !ds.isOpen && circleIntersectsRect(x, y, r, door)) {
+            return true;
+          }
+        }
       }
       return false;
     }
@@ -366,7 +395,7 @@
         return;
       }
 
-      // Player movement
+      // Player smooth movement with acceleration & damping
       const p = state.player;
       let mx = 0;
       let my = 0;
@@ -379,12 +408,46 @@
         const len = Math.hypot(mx, my);
         mx /= len;
         my /= len;
-        const nextX = p.x + mx * p.speed * dt;
-        const nextY = p.y + my * p.speed * dt;
+      }
 
-        if (!this._collidesWorld(nextX, p.y, p.radius)) p.x = nextX;
-        if (!this._collidesWorld(p.x, nextY, p.radius)) p.y = nextY;
-        p.angle = Math.atan2(my, mx);
+      const targetVx = mx * p.speed;
+      const targetVy = my * p.speed;
+      const accel = mx !== 0 || my !== 0 ? 14 : 16;
+      const blendFactor = Math.min(1, accel * dt);
+      p.vx += (targetVx - p.vx) * blendFactor;
+      p.vy += (targetVy - p.vy) * blendFactor;
+
+      if (Math.hypot(p.vx, p.vy) < 4) {
+        p.vx = 0;
+        p.vy = 0;
+      }
+
+      const speedNow = Math.hypot(p.vx, p.vy);
+      p.isMoving = speedNow > 8;
+
+      if (speedNow > 0) {
+        const nextX = p.x + p.vx * dt;
+        const nextY = p.y + p.vy * dt;
+
+        if (!this._collidesWorld(nextX, p.y, p.radius)) {
+          p.x = nextX;
+        } else {
+          p.vx = 0;
+        }
+        if (!this._collidesWorld(p.x, nextY, p.radius)) {
+          p.y = nextY;
+        } else {
+          p.vy = 0;
+        }
+        p.walkPhase += dt * (speedNow / 18);
+      }
+
+      if (p.isMoving) {
+        const targetAngle = Math.atan2(p.vy, p.vx);
+        let diff = targetAngle - p.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        p.angle += diff * Math.min(1, 12 * dt);
       } else if (state.input.isPointerInside) {
         p.angle = Math.atan2(state.input.pointerY - p.y, state.input.pointerX - p.x);
       }
@@ -400,6 +463,22 @@
         }
       }
       state.nearbySwitchId = closestId;
+
+      // Track closest door within interaction radius
+      let closestDoorId = null;
+      let closestDoorDist = 52;
+      if (LEVEL.DOORS) {
+        for (const door of LEVEL.DOORS) {
+          const cx = door.x + door.w / 2;
+          const cy = door.y + door.h / 2;
+          const d = Math.hypot(p.x - cx, p.y - cy);
+          if (d < closestDoorDist) {
+            closestDoorDist = d;
+            closestDoorId = door.id;
+          }
+        }
+      }
+      state.nearbyDoorId = closestDoorId;
 
       // Check Vault artifact objective to trigger LEVEL_COMPLETE / VICTORY
       const art = LEVEL.ARTIFACT;
@@ -696,31 +775,98 @@
       }
     }
 
+    _drawDoors(ctx) {
+      if (!LEVEL.DOORS) return;
+      const state = this.stateManager.state;
+      for (const door of LEVEL.DOORS) {
+        const ds = state.doorStates[door.id];
+        const isOpen = ds && ds.isOpen;
+        const isNear = state.nearbyDoorId === door.id && state.phase === PHASES.PLAYING;
+
+        ctx.save();
+        if (!isOpen) {
+          // Solid closed door
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(door.x, door.y, door.w, door.h);
+          ctx.strokeStyle = isNear ? '#facc15' : '#f59e0b';
+          ctx.lineWidth = isNear ? 2.5 : 1.5;
+          ctx.strokeRect(door.x + 0.5, door.y + 0.5, door.w - 1, door.h - 1);
+        } else {
+          // Open doorway threshold indicator
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(door.x + 1, door.y + 1, door.w - 2, door.h - 2);
+          ctx.setLineDash([]);
+        }
+
+        if (isNear) {
+          const cx = door.x + door.w / 2;
+          const cy = door.y + door.h / 2;
+          ctx.font = '700 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(isOpen ? '[E] Close' : '[E] Open', cx, cy - 14);
+        }
+        ctx.restore();
+      }
+    }
+
     _drawPlayer(ctx) {
       const p = this.stateManager.state.player;
+      const swing = p.isMoving ? Math.sin(p.walkPhase) : 0;
+      const bob = p.isMoving ? Math.abs(Math.cos(p.walkPhase)) * 1.4 : 0;
+
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
 
-      // Subtle shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      // Subtle grounded shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
       ctx.beginPath();
-      ctx.arc(2, 3, p.radius, 0, Math.PI * 2);
+      ctx.arc(2, 3, p.radius + 1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Body
-      ctx.fillStyle = '#38bdf8';
+      // Animated feet stride
+      ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.ellipse(-2 + swing * 6, -6, 5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(-2 - swing * 6, 6, 5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated shoulders / arms
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.ellipse(swing * -3.5, -10, 6, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(swing * 3.5, 10, 6, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Torso / cloak
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.radius - 1, p.radius - 2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.stroke();
+
+      // Head with subtle walk bob
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(1 + bob, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = '#e0f2fe';
       ctx.stroke();
 
-      // Facing indicator
+      // Visor / facing indicator
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.arc(p.radius - 4, 0, 3, 0, Math.PI * 2);
+      ctx.roundRect(5 + bob, -3.5, 3.5, 7, 2);
       ctx.fill();
       ctx.restore();
     }
@@ -753,6 +899,9 @@
         ctx.lineWidth = 1.5;
         ctx.strokeRect(wall.x + 0.5, wall.y + 0.5, wall.w - 1, wall.h - 1);
       }
+
+      // Doors (closed doors block movement)
+      this._drawDoors(ctx);
 
       // Moonlight windows
       for (const win of LEVEL.WINDOWS) {

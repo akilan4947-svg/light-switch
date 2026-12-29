@@ -94,6 +94,15 @@
     { id: 'sw-vault', lightId: 'vault-spot', x: 522, y: 432, label: 'Vault Switch' },
   ];
 
+  // Interactive doors across doorways (closed doors block movement)
+  const DOORS = [
+    { id: 'door-study', x: 384, y: 120, w: 16, h: 72, isOpen: true, orientation: 'v', label: 'Study Door' },
+    { id: 'door-living', x: 160, y: 304, w: 80, h: 16, isOpen: true, orientation: 'h', label: 'Living Door' },
+    { id: 'door-office-hall', x: 540, y: 304, w: 80, h: 16, isOpen: false, orientation: 'h', label: 'Office Door' },
+    { id: 'door-kitchen', x: 160, y: 416, w: 80, h: 16, isOpen: true, orientation: 'h', label: 'Kitchen Door' },
+    { id: 'door-vault', x: 540, y: 416, w: 80, h: 16, isOpen: false, orientation: 'h', label: 'Vault Door' },
+  ];
+
   // Interactive objective artifact in the Vault Room
   const ARTIFACT = {
     x: 669,
@@ -110,6 +119,7 @@
     WINDOWS,
     LIGHTS,
     SWITCHES,
+    DOORS,
     ARTIFACT,
   };
 })(window);

@@ -20,6 +20,17 @@
     [PHASES.VICTORY]: [PHASES.PLAYING, PHASES.MENU],
   });
 
+  function createDoorStates() {
+    const level = global.LightSwitchLevel;
+    const states = {};
+    if (level && Array.isArray(level.DOORS)) {
+      for (const door of level.DOORS) {
+        states[door.id] = { isOpen: Boolean(door.isOpen) };
+      }
+    }
+    return states;
+  }
+
   function createLightStates() {
     const level = global.LightSwitchLevel;
     const states = {};
@@ -51,11 +62,17 @@
       player: {
         x: 200,
         y: 368,
+        vx: 0,
+        vy: 0,
         radius: 13,
         angle: 0,
-        speed: 170,
+        speed: 175,
+        walkPhase: 0,
+        isMoving: false,
       },
+      doorStates: createDoorStates(),
       nearbySwitchId: null,
+      nearbyDoorId: null,
       keys: {
         up: false,
         down: false,
@@ -190,6 +207,19 @@
         this._state.bestScore = this._state.score;
       }
       this._emit();
+    }
+
+    toggleDoor(doorId) {
+      if (this._state.phase !== PHASES.PLAYING) {
+        return false;
+      }
+      const targetId = doorId || this._state.nearbyDoorId;
+      if (targetId && this._state.doorStates[targetId]) {
+        this._state.doorStates[targetId].isOpen = !this._state.doorStates[targetId].isOpen;
+        this._emit();
+        return true;
+      }
+      return false;
     }
 
     getLightsOnCount() {
