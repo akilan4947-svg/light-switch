@@ -674,8 +674,19 @@
       lctx.save();
       lctx.globalCompositeOperation = 'source-over';
       // Ambient stealth darkness (kept translucent so floor plan stays readable)
-      lctx.fillStyle = 'rgba(6, 10, 22, 0.68)';
+      lctx.fillStyle = 'rgba(6, 10, 22, 0.72)';
       lctx.fillRect(0, 0, w, h);
+
+      // Extra shadow in dark zones when their controlling light is OFF
+      if (LEVEL.DARK_ZONES) {
+        for (const dz of LEVEL.DARK_ZONES) {
+          const ls = state.lightStates[dz.lightId];
+          const offAmount = ls ? 1 - ls.blend : 1;
+          if (offAmount <= 0.05) continue;
+          lctx.fillStyle = `rgba(2, 4, 12, ${0.42 * offAmount})`;
+          lctx.fillRect(dz.x, dz.y, dz.w, dz.h);
+        }
+      }
 
       // Cut out lights
       lctx.globalCompositeOperation = 'destination-out';
@@ -760,18 +771,49 @@
       ctx.stroke();
       ctx.restore();
 
-      // Light fixtures
+      // Light fixtures rendered by type (ceiling, floor, spot)
       for (const light of LEVEL.LIGHTS) {
         const ls = state.lightStates[light.id];
         const isOn = ls && ls.isOn;
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(light.x, light.y, 7, 0, Math.PI * 2);
-        ctx.fillStyle = isOn ? '#fde047' : '#334155';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = isOn ? '#fef08a' : '#64748b';
-        ctx.stroke();
+        if (light.kind === 'ceiling') {
+          // Overhead ceiling fixture with canopy ring
+          ctx.beginPath();
+          ctx.arc(light.x, light.y, 11, 0, Math.PI * 2);
+          ctx.fillStyle = isOn ? 'rgba(254, 240, 138, 0.35)' : 'rgba(51, 65, 85, 0.5)';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = isOn ? '#fde047' : '#64748b';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(light.x, light.y, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = isOn ? '#fef9c3' : '#1e293b';
+          ctx.fill();
+        } else if (light.kind === 'floor') {
+          // Standing floor lamp shade + pole base
+          ctx.beginPath();
+          ctx.arc(light.x, light.y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = isOn ? '#fde047' : '#334155';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isOn ? '#f59e0b' : '#64748b';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(light.x, light.y, 3, 0, Math.PI * 2);
+          ctx.fillStyle = isOn ? '#fffbeb' : '#0f172a';
+          ctx.fill();
+        } else {
+          // Focused spotlight housing
+          ctx.beginPath();
+          ctx.arc(light.x, light.y, 8, 0, Math.PI * 2);
+          ctx.fillStyle = isOn ? '#5eead4' : '#1e293b';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isOn ? '#ccfbf1' : '#475569';
+          ctx.stroke();
+        }
         ctx.restore();
       }
 

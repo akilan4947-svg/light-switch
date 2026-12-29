@@ -76,13 +76,20 @@
     { x: 540, y: 12, w: 112, h: 8, dir: 'down' },
   ];
 
-  // Multiple switchable light sources
+  // Multiple switchable light sources categorized by fixture type
   const LIGHTS = [
-    { id: 'living-lamp', label: 'Living Room Lamp', x: 184, y: 162, radius: 190, color: [255, 224, 150], intensity: 0.92, isOn: true },
-    { id: 'study-desk', label: 'Study Desk Lamp', x: 598, y: 94, radius: 165, color: [255, 232, 178], intensity: 0.88, isOn: true },
-    { id: 'hall-sconce', label: 'Hallway Light', x: 400, y: 368, radius: 220, color: [196, 220, 255], intensity: 0.72, isOn: false },
-    { id: 'kitchen-overhead', label: 'Kitchen Light', x: 200, y: 500, radius: 175, color: [255, 240, 200], intensity: 0.85, isOn: true },
-    { id: 'vault-spot', label: 'Vault Spotlight', x: 669, y: 513, radius: 150, color: [148, 250, 210], intensity: 0.85, isOn: false },
+    { id: 'living-lamp', kind: 'floor', label: 'Living Floor Lamp', x: 184, y: 162, radius: 195, color: [255, 224, 150], intensity: 0.94, isOn: true },
+    { id: 'study-desk', kind: 'floor', label: 'Study Floor Lamp', x: 598, y: 94, radius: 175, color: [255, 232, 178], intensity: 0.9, isOn: true },
+    { id: 'hall-sconce', kind: 'ceiling', label: 'Hallway Ceiling Light', x: 400, y: 368, radius: 235, color: [196, 220, 255], intensity: 0.78, isOn: false },
+    { id: 'kitchen-overhead', kind: 'ceiling', label: 'Kitchen Ceiling Light', x: 200, y: 500, radius: 185, color: [255, 240, 200], intensity: 0.88, isOn: true },
+    { id: 'vault-spot', kind: 'spot', label: 'Vault Ceiling Spot', x: 669, y: 513, radius: 160, color: [148, 250, 210], intensity: 0.9, isOn: false },
+  ];
+
+  // Explicit dark zones that intensify stealth shadow when nearby lights are OFF
+  const DARK_ZONES = [
+    { id: 'dz-living-corner', x: 28, y: 210, w: 110, h: 86, lightId: 'living-lamp' },
+    { id: 'dz-study-stacks', x: 650, y: 180, w: 120, h: 118, lightId: 'study-desk' },
+    { id: 'dz-vault-deep', x: 406, y: 438, w: 160, h: 132, lightId: 'vault-spot' },
   ];
 
   // Interactive wall switches linked to lights
@@ -118,6 +125,7 @@
     FURNITURE,
     WINDOWS,
     LIGHTS,
+    DARK_ZONES,
     SWITCHES,
     DOORS,
     ARTIFACT,

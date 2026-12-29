@@ -191,11 +191,14 @@
       if (targetId && this._state.lightStates[targetId]) {
         const light = this._state.lightStates[targetId];
         light.isOn = !light.isOn;
+        // Immediately reflect toggle in the environment
+        light.blend = light.isOn ? 1 : 0;
       } else {
         // Fallback: toggle all lights together
         const turnOn = !this._state.isLightOn;
         for (const light of Object.values(this._state.lightStates)) {
           light.isOn = turnOn;
+          light.blend = turnOn ? 1 : 0;
         }
       }
 
