@@ -5,6 +5,21 @@
   const { ResponsiveCanvas } = global.LightSwitchCanvas;
   const LEVEL = global.LightSwitchLevel;
 
+  function segmentIntersectsRect(x1, y1, x2, y2, rect) {
+    // Sample along the segment (fast and reliable for our small indoor map)
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(2, Math.ceil(dist / 10));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x1 + (x2 - x1) * t;
+      const sy = y1 + (y2 - y1) * t;
+      if (sx >= rect.x && sx <= rect.x + rect.w && sy >= rect.y && sy <= rect.y + rect.h) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function circleIntersectsRect(cx, cy, r, rect) {
     const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
     const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
@@ -387,6 +402,22 @@
       this.rafId = window.requestAnimationFrame(this._loop);
     }
 
+    _hasLineOfSight(x1, y1, x2, y2) {
+      const state = this.stateManager.state;
+      for (const wall of LEVEL.WALLS) {
+        if (segmentIntersectsRect(x1, y1, x2, y2, wall)) return false;
+      }
+      if (LEVEL.DOORS) {
+        for (const door of LEVEL.DOORS) {
+          const ds = state.doorStates[door.id];
+          if (ds && !ds.isOpen && segmentIntersectsRect(x1, y1, x2, y2, door)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
     _collidesWorld(x, y, r) {
       const state = this.stateManager.state;
       for (const wall of LEVEL.WALLS) {
@@ -536,18 +567,17 @@
       }
       state.nearbyDoorId = closestDoorId;
 
-      // Compute player stealth visibility (hidden vs visible)
-      let inBrightLight = false;
+      // Compute player stealth visibility using distance, intensity, dark zones, and wall/door occlusion
+      let exposure = 0;
       for (const light of LEVEL.LIGHTS) {
         const ls = state.lightStates[light.id];
-        if (!ls || !ls.isOn) continue;
+        if (!ls || !ls.isOn || ls.blend <= 0.1) continue;
         const dist = Math.hypot(p.x - light.x, p.y - light.y);
-        if (dist < light.radius * 0.85) {
-          inBrightLight = true;
-          break;
-        }
+        if (dist >= light.radius) continue;
+        if (!this._hasLineOfSight(light.x, light.y, p.x, p.y)) continue;
+        const falloff = 1 - dist / light.radius;
+        exposure += falloff * falloff * light.intensity * ls.blend;
       }
-      let inDarkZone = false;
       if (LEVEL.DARK_ZONES) {
         for (const dz of LEVEL.DARK_ZONES) {
           const ls = state.lightStates[dz.lightId];
@@ -559,15 +589,15 @@
             p.y >= dz.y &&
             p.y <= dz.y + dz.h
           ) {
-            inDarkZone = true;
+            exposure *= 0.25;
             break;
           }
         }
       }
-      const nextHidden = !inBrightLight || inDarkZone;
+      p.visibility = Math.max(0, Math.min(1, exposure));
+      const nextHidden = p.visibility < 0.22;
       if (nextHidden !== p.isHidden) {
         p.isHidden = nextHidden;
-        p.visibility = nextHidden ? 0.25 : 1;
         this._syncUI(state);
       }
 
@@ -943,7 +973,7 @@
             let aDiff = angleToPlayer - g.angle;
             while (aDiff > Math.PI) aDiff -= Math.PI * 2;
             while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-            if (Math.abs(aDiff) <= g.visionFov / 2) {
+            if (Math.abs(aDiff) <= g.visionFov / 2 && this._hasLineOfSight(g.x, g.y, p.x, p.y)) {
               sees = true;
             }
           }
