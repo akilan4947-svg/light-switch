@@ -26,6 +26,8 @@
       });
       this.stateManager = new GameStateManager();
       this.rafId = null;
+      this._eventsBound = false;
+      this._loopRunning = false;
 
       // Offscreen darkness/lightmap canvas for crisp stealth lighting
       this.lightCanvas = document.createElement('canvas');
@@ -39,6 +41,8 @@
         score: document.getElementById('hud-score'),
         level: document.getElementById('hud-level'),
         finalScore: document.getElementById('final-score'),
+        levelCompleteScore: document.getElementById('level-complete-score'),
+        victoryScore: document.getElementById('victory-score'),
         btnStart: document.getElementById('btn-start'),
         btnLevelSelect: document.getElementById('btn-level-select'),
         btnHowToPlay: document.getElementById('btn-how-to-play'),
@@ -49,11 +53,18 @@
         btnReset: document.getElementById('btn-reset'),
         btnMenu: document.getElementById('btn-menu'),
         btnRestart: document.getElementById('btn-restart'),
+        btnNextLevel: document.getElementById('btn-next-level'),
+        btnLcMenu: document.getElementById('btn-lc-menu'),
+        btnGoMenu: document.getElementById('btn-go-menu'),
+        btnPlayAgain: document.getElementById('btn-play-again'),
+        btnVMenu: document.getElementById('btn-v-menu'),
         overlayMenu: document.getElementById('overlay-menu'),
         overlayLevels: document.getElementById('overlay-levels'),
         overlayHowto: document.getElementById('overlay-howto'),
         overlayPaused: document.getElementById('overlay-paused'),
+        overlayLevelComplete: document.getElementById('overlay-level-complete'),
         overlayGameover: document.getElementById('overlay-gameover'),
+        overlayVictory: document.getElementById('overlay-victory'),
         menuSelectedLevel: document.getElementById('menu-selected-level'),
         levelTiles: Array.from(document.querySelectorAll('.level-tile')),
       };
@@ -85,11 +96,30 @@
 
     init() {
       this.viewport.mount();
-      this._bindUI();
-      this._bindInput();
+      if (!this._eventsBound) {
+        this._bindUI();
+        this._bindInput();
+        this._eventsBound = true;
+      }
 
       this.stateManager.subscribe((state) => this._syncUI(state));
+      this._startLoop();
+    }
+
+    _startLoop() {
+      if (this._loopRunning) {
+        return;
+      }
+      this._loopRunning = true;
       this.rafId = window.requestAnimationFrame(this._loop);
+    }
+
+    _stopLoop() {
+      this._loopRunning = false;
+      if (this.rafId !== null) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
     }
 
     _bindUI() {
@@ -129,6 +159,36 @@
         this.stateManager.returnToMenu();
       });
       this.ui.btnRestart.addEventListener('click', () => this._startSelectedLevel());
+      if (this.ui.btnNextLevel) {
+        this.ui.btnNextLevel.addEventListener('click', () => {
+          this.selectedLevel = Math.min(3, this.selectedLevel + 1);
+          this._startSelectedLevel();
+        });
+      }
+      if (this.ui.btnLcMenu) {
+        this.ui.btnLcMenu.addEventListener('click', () => {
+          this.menuScreen = 'main';
+          this.stateManager.returnToMenu();
+        });
+      }
+      if (this.ui.btnGoMenu) {
+        this.ui.btnGoMenu.addEventListener('click', () => {
+          this.menuScreen = 'main';
+          this.stateManager.returnToMenu();
+        });
+      }
+      if (this.ui.btnPlayAgain) {
+        this.ui.btnPlayAgain.addEventListener('click', () => {
+          this.selectedLevel = 1;
+          this._startSelectedLevel();
+        });
+      }
+      if (this.ui.btnVMenu) {
+        this.ui.btnVMenu.addEventListener('click', () => {
+          this.menuScreen = 'main';
+          this.stateManager.returnToMenu();
+        });
+      }
     }
 
     _startSelectedLevel() {
@@ -227,13 +287,15 @@
     }
 
     _syncUI(state) {
-      const phaseLabel = state.phase.charAt(0).toUpperCase() + state.phase.slice(1);
+      const phaseLabel = state.phase.replace('_', ' ');
       this.ui.phase.textContent = phaseLabel;
       const onCount = this.stateManager.getLightsOnCount();
       this.ui.light.textContent = `${onCount}/${LEVEL.LIGHTS.length}`;
       this.ui.score.textContent = String(state.score);
       this.ui.level.textContent = String(state.level);
       this.ui.finalScore.textContent = String(state.score);
+      if (this.ui.levelCompleteScore) this.ui.levelCompleteScore.textContent = String(state.score);
+      if (this.ui.victoryScore) this.ui.victoryScore.textContent = String(state.score);
 
       const canPause = state.phase === PHASES.PLAYING || state.phase === PHASES.PAUSED;
       this.ui.btnPause.disabled = !canPause;
@@ -244,10 +306,19 @@
       this.ui.overlayLevels.classList.toggle('hidden', !(inMenu && this.menuScreen === 'levels'));
       this.ui.overlayHowto.classList.toggle('hidden', !(inMenu && this.menuScreen === 'howto'));
       this.ui.overlayPaused.classList.toggle('hidden', state.phase !== PHASES.PAUSED);
-      this.ui.overlayGameover.classList.toggle('hidden', state.phase !== PHASES.GAMEOVER);
+      if (this.ui.overlayLevelComplete) {
+        this.ui.overlayLevelComplete.classList.toggle('hidden', state.phase !== PHASES.LEVEL_COMPLETE);
+      }
+      this.ui.overlayGameover.classList.toggle('hidden', state.phase !== PHASES.GAME_OVER);
+      if (this.ui.overlayVictory) {
+        this.ui.overlayVictory.classList.toggle('hidden', state.phase !== PHASES.VICTORY);
+      }
     }
 
     _loop(timestamp) {
+      if (!this._loopRunning) {
+        return;
+      }
       const dt = this.stateManager.updateFrameTiming(timestamp);
       this._update(dt);
       this._render();
@@ -329,6 +400,16 @@
         }
       }
       state.nearbySwitchId = closestId;
+
+      // Check Vault artifact objective to trigger LEVEL_COMPLETE / VICTORY
+      const art = LEVEL.ARTIFACT;
+      if (Math.hypot(p.x - art.x, p.y - art.y) < p.radius + art.radius + 14) {
+        if (this.selectedLevel >= 3) {
+          this.stateManager.victory();
+        } else {
+          this.stateManager.completeLevel();
+        }
+      }
     }
 
     _drawFloor(ctx, room) {

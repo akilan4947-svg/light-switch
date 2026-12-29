@@ -110,11 +110,39 @@
           </div>
         </div>
 
-        <div id="overlay-gameover" class="overlay hidden" role="dialog" aria-modal="false" aria-labelledby="gameover-title">
-          <div class="overlay-card">
-            <h2 id="gameover-title" class="overlay-title">Round Complete</h2>
+        <div id="overlay-level-complete" class="overlay menu-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="level-complete-title">
+          <div class="menu-card">
+            <div class="menu-badge">STAGE CLEAR</div>
+            <h2 id="level-complete-title" class="overlay-title">Level Complete</h2>
+            <p class="overlay-subtitle">Score: <strong id="level-complete-score">0</strong></p>
+            <div class="menu-buttons">
+              <button id="btn-next-level" type="button" class="btn btn-primary btn-lg">Next Level</button>
+              <button id="btn-lc-menu" type="button" class="btn btn-menu-secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-gameover" class="overlay menu-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="gameover-title">
+          <div class="menu-card">
+            <div class="menu-badge">SPOTTED</div>
+            <h2 id="gameover-title" class="overlay-title">Game Over</h2>
             <p class="overlay-subtitle">Score: <strong id="final-score">0</strong></p>
-            <button id="btn-restart" type="button" class="btn btn-primary">Play Again</button>
+            <div class="menu-buttons">
+              <button id="btn-restart" type="button" class="btn btn-primary btn-lg">Try Again</button>
+              <button id="btn-go-menu" type="button" class="btn btn-menu-secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-victory" class="overlay menu-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="victory-title">
+          <div class="menu-card">
+            <div class="menu-badge">ALL CLEAR</div>
+            <h2 id="victory-title" class="menu-title">VIC<span>TORY</span></h2>
+            <p class="overlay-subtitle">You mastered the shadows! Final Score: <strong id="victory-score">0</strong></p>
+            <div class="menu-buttons">
+              <button id="btn-play-again" type="button" class="btn btn-primary btn-lg">Play Again</button>
+              <button id="btn-v-menu" type="button" class="btn btn-menu-secondary">Main Menu</button>
+            </div>
           </div>
         </div>
       </div>

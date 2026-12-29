@@ -2,10 +2,22 @@
   'use strict';
 
   const PHASES = Object.freeze({
-    MENU: 'menu',
-    PLAYING: 'playing',
-    PAUSED: 'paused',
-    GAMEOVER: 'gameover',
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    GAME_OVER: 'GAME_OVER',
+    VICTORY: 'VICTORY',
+  });
+
+  // Explicit transition table prevents unexpected state changes
+  const ALLOWED_TRANSITIONS = Object.freeze({
+    [PHASES.MENU]: [PHASES.PLAYING],
+    [PHASES.PLAYING]: [PHASES.PAUSED, PHASES.LEVEL_COMPLETE, PHASES.GAME_OVER, PHASES.VICTORY, PHASES.MENU],
+    [PHASES.PAUSED]: [PHASES.PLAYING, PHASES.MENU],
+    [PHASES.LEVEL_COMPLETE]: [PHASES.PLAYING, PHASES.VICTORY, PHASES.MENU],
+    [PHASES.GAME_OVER]: [PHASES.PLAYING, PHASES.MENU],
+    [PHASES.VICTORY]: [PHASES.PLAYING, PHASES.MENU],
   });
 
   function createLightStates() {
@@ -87,13 +99,18 @@
 
     setPhase(nextPhase) {
       if (!Object.values(PHASES).includes(nextPhase)) {
-        return;
+        return false;
       }
       if (this._state.phase === nextPhase) {
-        return;
+        return false;
+      }
+      const allowed = ALLOWED_TRANSITIONS[this._state.phase] || [];
+      if (!allowed.includes(nextPhase)) {
+        return false;
       }
       this._state.phase = nextPhase;
       this._emit();
+      return true;
     }
 
     startGame() {
@@ -128,12 +145,25 @@
       this._emit();
     }
 
+    completeLevel() {
+      if (this._state.score > this._state.bestScore) {
+        this._state.bestScore = this._state.score;
+      }
+      return this.setPhase(PHASES.LEVEL_COMPLETE);
+    }
+
+    victory() {
+      if (this._state.score > this._state.bestScore) {
+        this._state.bestScore = this._state.score;
+      }
+      return this.setPhase(PHASES.VICTORY);
+    }
+
     endGame() {
       if (this._state.score > this._state.bestScore) {
         this._state.bestScore = this._state.score;
       }
-      this._state.phase = PHASES.GAMEOVER;
-      this._emit();
+      return this.setPhase(PHASES.GAME_OVER);
     }
 
     toggleLight(lightId) {
