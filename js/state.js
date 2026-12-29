@@ -31,6 +31,8 @@
     return states;
   }
 
+  const TEMP_DARK_DURATION = 8; // seconds before a switched-off light auto-restores
+
   function createLightStates() {
     const level = global.LightSwitchLevel;
     const states = {};
@@ -39,6 +41,8 @@
         states[light.id] = {
           isOn: Boolean(light.isOn),
           blend: light.isOn ? 1 : 0,
+          autoRestoreTimer: 0,
+          defaultOn: Boolean(light.isOn),
         };
       }
     }
@@ -193,12 +197,15 @@
         light.isOn = !light.isOn;
         // Immediately reflect toggle in the environment
         light.blend = light.isOn ? 1 : 0;
+        // Turning a light OFF creates a temporary dark area for hiding
+        light.autoRestoreTimer = light.isOn ? 0 : TEMP_DARK_DURATION;
       } else {
         // Fallback: toggle all lights together
         const turnOn = !this._state.isLightOn;
         for (const light of Object.values(this._state.lightStates)) {
           light.isOn = turnOn;
           light.blend = turnOn ? 1 : 0;
+          light.autoRestoreTimer = turnOn ? 0 : TEMP_DARK_DURATION;
         }
       }
 
@@ -252,6 +259,7 @@
 
   global.LightSwitchState = {
     PHASES,
+    TEMP_DARK_DURATION,
     GameStateManager,
   };
 })(window);

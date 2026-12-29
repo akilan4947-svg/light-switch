@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const { PHASES, GameStateManager } = global.LightSwitchState;
+  const { PHASES, TEMP_DARK_DURATION, GameStateManager } = global.LightSwitchState;
   const { ResponsiveCanvas } = global.LightSwitchCanvas;
   const LEVEL = global.LightSwitchLevel;
 
@@ -413,8 +413,9 @@
         if (m.y < 0) m.y = LEVEL.WORLD.height;
       }
 
-      // Smooth light blend transitions (with subtle pulse on the menu)
+      // Smooth light blend transitions + temporary dark-zone auto-restore timer
       const t = performance.now() * 0.0018;
+      let restoredAny = false;
       for (let i = 0; i < LEVEL.LIGHTS.length; i++) {
         const light = LEVEL.LIGHTS[i];
         const ls = state.lightStates[light.id];
@@ -423,9 +424,22 @@
           const wave = 0.5 + 0.5 * Math.sin(t + i * 1.4);
           ls.blend = light.isOn ? 0.55 + 0.45 * wave : 0.15 + 0.25 * wave;
         } else {
+          if (state.phase === PHASES.PLAYING && !ls.isOn && ls.autoRestoreTimer > 0) {
+            ls.autoRestoreTimer -= dt;
+            if (ls.autoRestoreTimer <= 0) {
+              ls.autoRestoreTimer = 0;
+              ls.isOn = true;
+              ls.blend = 1;
+              restoredAny = true;
+            }
+          }
           const target = ls.isOn ? 1 : 0;
           ls.blend += (target - ls.blend) * Math.min(1, 9 * dt);
         }
+      }
+      if (restoredAny) {
+        state.isLightOn = this.stateManager.getLightsOnCount() > 0;
+        this._syncUI(state);
       }
 
       if (state.phase !== PHASES.PLAYING) {
@@ -848,7 +862,22 @@
           ctx.font = '700 11px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fef08a';
-          ctx.fillText('[Space]', sw.x, sw.y - 22);
+          ctx.fillText(isOn ? '[E] Turn OFF' : '[E] Turn ON', sw.x, sw.y - 22);
+        }
+
+        // Countdown ring when light is temporarily OFF for hiding
+        if (!isOn && ls && ls.autoRestoreTimer > 0) {
+          const frac = Math.max(0, Math.min(1, ls.autoRestoreTimer / TEMP_DARK_DURATION));
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.stroke();
+
+          ctx.font = '700 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillText(`${Math.ceil(ls.autoRestoreTimer)}s`, sw.x, sw.y + 22);
         }
         ctx.restore();
       }
