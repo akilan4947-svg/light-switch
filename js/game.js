@@ -48,6 +48,29 @@
       this._playerStepTimer = 0;
       this._guardStepTimer = 0;
       this._toastTimer = 0;
+      this.hazards = [
+        {
+          id: 'rot-hall',
+          kind: 'rotating',
+          x: 400,
+          y: 368,
+          angle: 0,
+          speed: 0.9,
+          range: 135,
+          fov: Math.PI * 0.24,
+        },
+        {
+          id: 'spot-vault',
+          kind: 'moving',
+          x: 560,
+          y: 486,
+          baseX: 590,
+          ampX: 95,
+          speed: 1.25,
+          radius: 46,
+          phase: 0,
+        },
+      ];
 
       // Offscreen darkness/lightmap canvas for crisp stealth lighting
       this.lightCanvas = document.createElement('canvas');
@@ -224,6 +247,34 @@
       // Level 1 uses 1 basic guard as a structured tutorial environment
       if (this.selectedLevel === 1 && Array.isArray(state.guardStates)) {
         state.guardStates = state.guardStates.slice(0, 1);
+      } else if (this.selectedLevel >= 2 && Array.isArray(state.guardStates)) {
+        // Add an extra Vault Room patrolling guard for Level 2 & 3
+        state.guardStates.push({
+          id: 'guard-vault',
+          x: 560,
+          y: 465,
+          angle: 0,
+          waypointIndex: 1,
+          speed: this.selectedLevel >= 3 ? 92 : 82,
+          visionRange: 118,
+          visionFov: Math.PI * 0.42,
+          alert: 0,
+          aiState: 'PATROL',
+          searchTimer: 0,
+          investigateTarget: null,
+          seesPlayer: false,
+          path: [
+            { x: 560, y: 465 },
+            { x: 725, y: 465 },
+            { x: 725, y: 548 },
+            { x: 560, y: 548 },
+          ],
+        });
+        // Scale existing guard patrol speeds slightly for higher levels
+        const mult = this.selectedLevel >= 3 ? 1.2 : 1.1;
+        for (const g of state.guardStates) {
+          g.speed = Math.round(g.speed * mult);
+        }
       }
       // Adjust initial lighting per selected level
       for (const light of LEVEL.LIGHTS) {
@@ -683,6 +734,19 @@
       }
       state.nearbyDoorId = closestDoorId;
 
+      // Update dynamic security light hazards on Levels 2 & 3
+      const hazActive = state.level >= 2;
+      if (hazActive) {
+        for (const h of this.hazards) {
+          if (h.kind === 'rotating') {
+            h.angle += h.speed * dt * (state.level >= 3 ? 1.25 : 1);
+          } else if (h.kind === 'moving') {
+            h.phase += h.speed * dt * (state.level >= 3 ? 1.25 : 1);
+            h.x = h.baseX + Math.sin(h.phase) * h.ampX;
+          }
+        }
+      }
+
       // Compute player stealth visibility using distance, intensity, dark zones, and wall/door occlusion
       let exposure = 0;
       for (const light of LEVEL.LIGHTS) {
@@ -693,6 +757,29 @@
         if (!this._hasLineOfSight(light.x, light.y, p.x, p.y)) continue;
         const falloff = 1 - dist / light.radius;
         exposure += falloff * falloff * light.intensity * ls.blend;
+      }
+      // Security hazard beams also illuminate the player
+      if (hazActive) {
+        for (const h of this.hazards) {
+          if (h.kind === 'rotating') {
+            const dx = p.x - h.x;
+            const dy = p.y - h.y;
+            const d = Math.hypot(dx, dy);
+            if (d <= h.range) {
+              let diff = Math.atan2(dy, dx) - h.angle;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              if (Math.abs(diff) <= h.fov / 2 && this._hasLineOfSight(h.x, h.y, p.x, p.y)) {
+                exposure = Math.max(exposure, 0.78);
+              }
+            }
+          } else if (h.kind === 'moving') {
+            const d = Math.hypot(p.x - h.x, p.y - h.y);
+            if (d <= h.radius) {
+              exposure = Math.max(exposure, 0.85);
+            }
+          }
+        }
       }
       if (LEVEL.DARK_ZONES) {
         for (const dz of LEVEL.DARK_ZONES) {
@@ -1272,6 +1359,47 @@
       }
     }
 
+    _drawHazards(ctx) {
+      for (const h of this.hazards) {
+        ctx.save();
+        if (h.kind === 'rotating') {
+          ctx.translate(h.x, h.y);
+          ctx.rotate(h.angle);
+          const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, h.range);
+          grad.addColorStop(0, 'rgba(244, 63, 94, 0.45)');
+          grad.addColorStop(0.6, 'rgba(251, 113, 133, 0.18)');
+          grad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, h.range, -h.fov / 2, h.fov / 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (h.kind === 'moving') {
+          const grad = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.radius);
+          grad.addColorStop(0, 'rgba(251, 191, 36, 0.48)');
+          grad.addColorStop(0.65, 'rgba(251, 191, 36, 0.18)');
+          grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+    }
+
     _drawDoors(ctx) {
       if (!LEVEL.DOORS) return;
       const state = this.stateManager.state;
@@ -1469,6 +1597,11 @@
 
       // Darkness & multiple light sources
       this._drawLighting(ctx);
+
+      // Rotating security lights & moving spotlights (Levels 2 & 3)
+      if (this.stateManager.state.level >= 2) {
+        this._drawHazards(ctx);
+      }
 
       // Interactive switches, bulbs, and vault artifact drawn above darkness
       this._drawInteractiveObjects(ctx);
