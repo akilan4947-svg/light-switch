@@ -110,6 +110,36 @@
     { id: 'door-vault', x: 540, y: 416, w: 80, h: 16, isOpen: false, orientation: 'h', label: 'Vault Door' },
   ];
 
+  // Patrolling enemy guards with predefined waypoint paths
+  const GUARDS = [
+    {
+      id: 'guard-hall',
+      name: 'Hallway Guard',
+      speed: 78,
+      visionRange: 135,
+      visionFov: Math.PI * 0.42,
+      path: [
+        { x: 260, y: 382 },
+        { x: 520, y: 382 },
+        { x: 640, y: 382 },
+        { x: 520, y: 382 },
+      ],
+    },
+    {
+      id: 'guard-study',
+      name: 'Study Guard',
+      speed: 70,
+      visionRange: 120,
+      visionFov: Math.PI * 0.4,
+      path: [
+        { x: 470, y: 120 },
+        { x: 470, y: 245 },
+        { x: 660, y: 245 },
+        { x: 660, y: 155 },
+      ],
+    },
+  ];
+
   // Interactive objective artifact in the Vault Room
   const ARTIFACT = {
     x: 669,
@@ -128,6 +158,7 @@
     DARK_ZONES,
     SWITCHES,
     DOORS,
+    GUARDS,
     ARTIFACT,
   };
 })(window);

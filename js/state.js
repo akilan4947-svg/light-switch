@@ -20,6 +20,24 @@
     [PHASES.VICTORY]: [PHASES.PLAYING, PHASES.MENU],
   });
 
+  function createGuardStates() {
+    const level = global.LightSwitchLevel;
+    if (!level || !Array.isArray(level.GUARDS)) return [];
+    return level.GUARDS.map((g) => ({
+      id: g.id,
+      x: g.path[0].x,
+      y: g.path[0].y,
+      angle: 0,
+      waypointIndex: 1 % g.path.length,
+      speed: g.speed,
+      visionRange: g.visionRange,
+      visionFov: g.visionFov,
+      alert: 0, // 0 = patrolling, 1 = caught
+      seesPlayer: false,
+      path: g.path,
+    }));
+  }
+
   function createDoorStates() {
     const level = global.LightSwitchLevel;
     const states = {};
@@ -77,6 +95,7 @@
         visibility: 1,
       },
       doorStates: createDoorStates(),
+      guardStates: createGuardStates(),
       nearbySwitchId: null,
       nearbyDoorId: null,
       keys: {

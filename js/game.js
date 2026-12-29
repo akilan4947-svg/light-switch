@@ -571,6 +571,9 @@
         this._syncUI(state);
       }
 
+      // Update patrolling enemy guards & stealth detection
+      this._updateGuards(dt);
+
       // Check Vault artifact objective to trigger LEVEL_COMPLETE / VICTORY
       const art = LEVEL.ARTIFACT;
       if (Math.hypot(p.x - art.x, p.y - art.y) < p.radius + art.radius + 14) {
@@ -923,6 +926,111 @@
       }
     }
 
+    _updateGuards(dt) {
+      const state = this.stateManager.state;
+      const p = state.player;
+      const guards = state.guardStates || [];
+
+      for (const g of guards) {
+        const target = g.path[g.waypointIndex];
+        const dx = target.x - g.x;
+        const dy = target.y - g.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 4) {
+          g.waypointIndex = (g.waypointIndex + 1) % g.path.length;
+        } else {
+          const step = Math.min(dist, g.speed * dt);
+          g.x += (dx / dist) * step;
+          g.y += (dy / dist) * step;
+          const desiredAngle = Math.atan2(dy, dx);
+          let diff = desiredAngle - g.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          g.angle += diff * Math.min(1, 8 * dt);
+        }
+
+        // Ignore the player when properly concealed in dark zones
+        let sees = false;
+        if (!p.isHidden) {
+          const px = p.x - g.x;
+          const py = p.y - g.y;
+          const pDist = Math.hypot(px, py);
+          if (pDist <= g.visionRange) {
+            const angleToPlayer = Math.atan2(py, px);
+            let aDiff = angleToPlayer - g.angle;
+            while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+            while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+            if (Math.abs(aDiff) <= g.visionFov / 2) {
+              sees = true;
+            }
+          }
+        }
+
+        g.seesPlayer = sees;
+        if (sees) {
+          g.alert = Math.min(1, g.alert + dt * 1.4);
+          if (g.alert >= 1) {
+            this._clearMovementKeys();
+            this.stateManager.endGame();
+            return;
+          }
+        } else {
+          g.alert = Math.max(0, g.alert - dt * 0.8);
+        }
+      }
+    }
+
+    _drawGuards(ctx) {
+      const guards = this.stateManager.state.guardStates || [];
+      for (const g of guards) {
+        ctx.save();
+        // Vision cone
+        ctx.translate(g.x, g.y);
+        ctx.rotate(g.angle);
+        const coneGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, g.visionRange);
+        if (g.seesPlayer) {
+          coneGrad.addColorStop(0, 'rgba(239, 68, 68, 0.45)');
+          coneGrad.addColorStop(1, 'rgba(239, 68, 68, 0.02)');
+        } else {
+          coneGrad.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+          coneGrad.addColorStop(1, 'rgba(251, 191, 36, 0.01)');
+        }
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, g.visionRange, -g.visionFov / 2, g.visionFov / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Guard body
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = g.seesPlayer ? '#ef4444' : '#f59e0b';
+        ctx.stroke();
+
+        // Guard visor
+        ctx.fillStyle = g.seesPlayer ? '#fca5a5' : '#fde047';
+        ctx.beginPath();
+        ctx.roundRect(4, -4, 4, 8, 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Alert badge when spotting visible player
+        if (g.alert > 0.05) {
+          ctx.save();
+          ctx.font = '900 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = g.seesPlayer ? '#f87171' : '#fbbf24';
+          ctx.fillText('!', g.x, g.y - 18);
+          ctx.restore();
+        }
+      }
+    }
+
     _drawDoors(ctx) {
       if (!LEVEL.DOORS) return;
       const state = this.stateManager.state;
@@ -1086,6 +1194,9 @@
 
       // Player
       this._drawPlayer(ctx);
+
+      // Patrolling enemy guards & vision cones
+      this._drawGuards(ctx);
 
       // Darkness & multiple light sources
       this._drawLighting(ctx);
