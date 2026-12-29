@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0330: Light Switch</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="hud" aria-label="Game status">
+      <div class="hud-brand">
+        <span class="hud-code">G0330</span>
+        <h1 class="hud-title">Light Switch</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="stat-label">State</span>
+          <span id="hud-phase" class="stat-value">Menu</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Light</span>
+          <span id="hud-light" class="stat-value">ON</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Level</span>
+          <span id="hud-level" class="stat-value">1</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-pause" type="button" class="btn" disabled>Pause</button>
+        <button id="btn-reset" type="button" class="btn btn-secondary">Reset</button>
+      </div>
+    </header>
+
+    <main class="stage" aria-label="Game canvas area">
+      <div id="canvas-wrapper" class="canvas-wrapper">
+        <canvas id="game-canvas" width="800" height="600" aria-label="Light Switch game canvas">
+          Your browser does not support HTML5 Canvas.
+        </canvas>
+
+        <div id="overlay-menu" class="overlay" role="dialog" aria-modal="false" aria-labelledby="menu-title">
+          <div class="overlay-card">
+            <p class="overlay-kicker">G0330</p>
+            <h2 id="menu-title" class="overlay-title">Light Switch</h2>
+            <p class="overlay-subtitle">Toggle the light to explore the world. Press Space or click Start to begin.</p>
+            <button id="btn-start" type="button" class="btn btn-primary">Start Game</button>
+          </div>
+        </div>
+
+        <div id="overlay-paused" class="overlay hidden" role="dialog" aria-modal="false" aria-labelledby="paused-title">
+          <div class="overlay-card">
+            <h2 id="paused-title" class="overlay-title">Paused</h2>
+            <p class="overlay-subtitle">Press P, Esc, or Resume to continue.</p>
+            <div class="overlay-actions">
+              <button id="btn-resume" type="button" class="btn btn-primary">Resume</button>
+              <button id="btn-menu" type="button" class="btn btn-secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay-gameover" class="overlay hidden" role="dialog" aria-modal="false" aria-labelledby="gameover-title">
+          <div class="overlay-card">
+            <h2 id="gameover-title" class="overlay-title">Round Complete</h2>
+            <p class="overlay-subtitle">Score: <strong id="final-score">0</strong></p>
+            <button id="btn-restart" type="button" class="btn btn-primary">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls-bar">
+      <span><kbd>Space</kbd> / Click: Toggle Light</span>
+      <span><kbd>P</kbd> / <kbd>Esc</kbd>: Pause</span>
+      <span><kbd>R</kbd>: Reset</span>
+    </footer>
+  </div>
+
+  <script src="js/state.js"></script>
+  <script src="js/canvas.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
+
